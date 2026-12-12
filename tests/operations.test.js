@@ -1,6 +1,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const {deriveOperations} = require('../src/service/operations')
+const {createReader} = require('../src/service/journey')
 
 const at = (event, timestamp, extra = {}) => ({event, timestamp, ...extra})
 const now = Date.parse('2026-12-12T12:00:00Z')
@@ -48,6 +52,20 @@ test('combat awards preserve event type, system, faction and separate earned tot
   assert.deepEqual(result.combat.patrols[1].victimFactions, ['Pirates', 'Raiders'])
   assert.deepEqual(result.combat.recentAwards.map(row => row.type), ['bounty', 'capital bond', 'combat bond', 'bounty'])
   assert.deepEqual([result.combat.recentAwards[0].system, result.combat.recentAwards[0].victimFaction, result.combat.recentAwards[0].payingFaction], ['Beta', 'Outlaws', 'Beta Authority'])
+})
+
+test('journal reader passes capital ship awards into the combat ledger', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elite-capital-bond-'))
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}))
+  const events = [
+    at('LoadGame', '2026-12-12T09:00:00Z', {FID: 'A'}),
+    at('Location', '2026-12-12T09:01:00Z', {StarSystem: 'Alpha', StarPos: [1, 2, 3]}),
+    at('CapShipBond', '2026-12-12T09:02:00Z', {Reward: 2500, AwardingFaction: 'Defenders', VictimFaction: 'Raiders'})
+  ]
+  fs.writeFileSync(path.join(dir, 'Journal.2026-12-12T090000.01.log'), events.map(e => JSON.stringify(e)).join('\n') + '\n')
+  const combat = createReader(dir)().operations.combat
+  assert.equal(combat.recordedBonds, 2500)
+  assert.deepEqual(combat.recentAwards.map(a => [a.type, a.system, a.payingFaction]), [['capital bond', 'Alpha', 'Defenders']])
 })
 
 test('new commander identity clears previous combat history', () => {
