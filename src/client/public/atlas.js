@@ -239,13 +239,23 @@ function update(d){
  if(profile.shortLegProfile)put('route-insight',`Route efficiency: ${format(profile.averageLeg)} ly per jump across ${d.remainingJumps} jumps, versus ${format(profile.maxJumpRange)} ly recorded maximum range. Check Fastest versus Economical in Elite’s Galaxy Map; confirm fuel before changing routes.`);
  renderList();drawSoon();
  renderReadout();
+ updateBeacon();
 }
 const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
+function updateBeacon(){
+ const box=el('field-beacon'),origin=pos(data.position),mapped=Boolean(nearbyReport&&origin&&nearbyOrigin===origin.join(','));
+ box.classList.toggle('is-loaded',mapped);box.classList.toggle('is-busy',nearbyBusy);
+ put('beacon-title',mapped?nearby.length?`${nearby.length} systems in view`:'No nearby reports in sample':origin?'Reveal the neighborhood':'Waiting for a position');
+ put('beacon-description',mapped?`${nearbyReport.source||'Community reports'} · ${nearbyReport.radius} ly around ${data.system||'last position'}. Coverage is incomplete.`:origin?`Map community-reported stars around ${data.system||'your last recorded position'}. Load only when you choose.`:'Enter Elite and record a system arrival to map nearby stars.');
+ put('beacon-load',nearbyBusy?'Scanning community reports…':mapped?'Refresh nearby reports ↗':'Map nearby stars ↗');
+ el('beacon-load').disabled=!origin||nearbyBusy;
+}
 async function loadNearby(){
  const origin=pos(data.position);
  if(!origin){put('nearby-status','No recorded galactic coordinates yet. Enter Elite and record a system arrival first.');return;}
  if(nearbyBusy)return;
  nearbyBusy=true;el('nearby-load').disabled=true;put('nearby-status','Loading bounded EDSM neighborhood…');
+ updateBeacon();
  try{
   const radius=Number(el('nearby-radius').value),response=await fetch(`${remotePath('neighborhood')}?radius=${radius}`,{cache:'no-store',signal:AbortSignal.timeout(16000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Community map unavailable');
@@ -255,7 +265,7 @@ async function loadNearby(){
   put('modeLabel',labels.nearby);el('rows').dataset.key='';fitPending=true;update(data);
   put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${data.loaded?'current':'last recorded'} ${data.system||'position'}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} Absence does not establish first discovery.`);
  }catch(error){put('nearby-status',`Nearby reports unavailable: ${error.message}. Your journal map remains usable.`)}
- finally{nearbyBusy=false;el('nearby-load').disabled=false;}
+ finally{nearbyBusy=false;el('nearby-load').disabled=false;updateBeacon();}
 }
 function setScout(name,coordinates,source,primaryStar=null){
  scout={name,coordinates:pos(coordinates),source,primaryStar};selected=name.toLocaleLowerCase();fitPending=true;
@@ -408,6 +418,7 @@ el('scout-name').addEventListener('keydown',e=>{if(e.key==='Enter')locateSystem(
 el('scout-clear').addEventListener('click',()=>{scout=null;selectedPort=null;selected=null;el('scout-copy').disabled=true;el('scout-clear').disabled=true;put('scout-result','Community marker cleared.');fitPending=true;update(data)});
 el('scout-copy').addEventListener('click',async()=>{if(!scout)return;const copied=await copySystemName(scout.name);put('scout-result',copied?`Copied ${scout.name}. Open Elite’s Galaxy Map, paste the system name, and select Plot Route.`:`Copy unavailable. Use this system name in Elite’s Galaxy Map: ${scout.name}`)});
 el('nearby-load').addEventListener('click',loadNearby);
+el('beacon-load').addEventListener('click',loadNearby);
 async function poll(){
  try {
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});
