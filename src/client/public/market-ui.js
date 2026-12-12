@@ -37,7 +37,10 @@
   function setOrigin(system) {
     if (!system) return
     const field = $('scout-system')
-    if (!field.value || field.value === autoOrigin) { field.value = system; autoOrigin = system }
+    if (!field.value || field.value === autoOrigin) {
+      if (field.value !== system) { field.value = system; field.dispatchEvent(new Event('change')) }
+      autoOrigin = system
+    }
   }
   function setShipCapacity(state) {
     const capacity = state?.cargoCapacity, used = state?.status?.Cargo
