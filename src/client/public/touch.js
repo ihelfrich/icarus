@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id)
   const put = (id, value) => { $(id).textContent = value == null || value === '' ? '—' : String(value) }
   const fmt = n => typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString(undefined, {maximumFractionDigits:1}) : '—'
-  const age = iso => { const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return 'Time unknown'; const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago` }
+  const age = iso => { const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return 'Time unknown'; const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 172800 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago` }
   const intervals = {helm:3000, route:6000, trade:15000, explore:12000, field:3000}
   const paths = {helm:'/api/state', route:'/api/journey', trade:'/api/market', explore:'/api/explorer', field:'/api/operations'}
   const last = {}
@@ -12,6 +12,8 @@
   let tradePage = 0
   let busy = false
   let economyBusy = false
+  let portBusy = false
+  let portLast = null
   let marketSignalBusy = false
   let marketSignalLast = null
   let suggestedOrigin = ''
@@ -67,12 +69,15 @@
     $('notice').textContent = fresh ? 'Recent exported ship status. Confirm flight-critical information in Elite.' : 'No fresh commander status. Values from older exports are withheld.'
   }
   function renderRoute(d) {
+    put('port-origin', d.system ? `${d.loaded ? 'Commander session' : 'Last recorded position'}: ${d.system} · ${age(d.positionObservedAt)}` : 'No recorded system position. Enter Elite and load your commander first.')
+    $('port-search').disabled = !d.system || portBusy
+    if (portLast && portLast.system !== d.system) { portLast = null; $('port-results').replaceChildren(); $('port-status').textContent = 'Your recorded system changed. Search again for ports near the new position.' }
     put('route-age', `Checked ${age(d.checkedAt)}`)
     put('route-destination', d.destination)
     put('route-jumps', d.aligned ? fmt(d.remainingJumps) : null)
     put('route-distance', d.aligned ? fmt(d.remainingDistance) : null)
     put('route-scoop', d.nextScoop ? d.nextScoop.system : null)
-    put('route-scoop-detail', d.fuel && d.fuel.hasScoop ? d.nextScoop ? `${d.nextScoop.jump} jump(s) · ${d.nextScoop.star || 'star unknown'}` : 'No confirmed scoopable primary' : 'Fuel scoop not verified')
+    put('route-scoop-detail', !d.aligned ? 'No plotted route' : d.fuel && d.fuel.hasScoop ? d.nextScoop ? `${d.nextScoop.jump} jump(s) · ${d.nextScoop.star || 'star unknown'}` : 'No confirmed scoopable primary' : 'Fuel scoop not verified')
     const fuel = d.fuel || {}
     put('route-margin', d.loaded && fuel.main != null && fuel.reserve != null ? `${fmt(fuel.main - fuel.reserve)} t` : null)
     const done = d.aligned ? d.completedRouteLegs : 0
@@ -80,7 +85,63 @@
     put('route-progress', total ? `${done} / ${total} legs completed` : 'No aligned exported route')
     $('route-fill').style.width = total ? `${Math.max(0, Math.min(100, done / total * 100))}%` : '0%'
     itemList('route-list', Array.isArray(d.route) ? d.route.slice(0, 12) : [], 'No route exported from Elite.', (li, r) => pair(li, r.system || 'Unknown system', `${r.star || 'Star unknown'} · ${r.scoopable === true ? 'scoopable' : r.scoopable === false ? 'not scoopable' : 'scoop unknown'}`))
-    $('notice').textContent = d.loaded ? d.aligned ? 'Route follows Elite’s exported NavRoute.json. Fuel estimates use recorded jumps.' : 'Plot or replot a route in Elite to align the journey display.' : 'No active commander session; current route planning is paused.'
+    $('notice').textContent = d.loaded ? d.aligned ? 'Route follows Elite’s exported NavRoute.json. Fuel estimates use recorded jumps.' : 'Plot or replot a route in Elite to align the journey display.' : 'Elite is closed. Port search uses your last recorded system; exported route and fuel values are historical.'
+  }
+  function renderPorts() {
+    const box = $('port-results'); box.replaceChildren()
+    if (!portLast) return
+    const data = portLast
+    const order = $('port-order').value
+    const ports = [...(Array.isArray(data.ports) ? data.ports : [])]
+    if (order === 'arrival') ports.sort((a,b)=>(a.arrivalLs??Infinity)-(b.arrivalLs??Infinity)||(a.distanceLy??Infinity)-(b.distanceLy??Infinity))
+    else if (order === 'freshness') ports.sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0))
+    else ports.sort((a,b)=>(a.distanceLy??Infinity)-(b.distanceLy??Infinity)||(a.arrivalLs??Infinity)-(b.arrivalLs??Infinity))
+    const summary = document.createElement('div');summary.className='port-finder-summary';summary.textContent=`${ports.length} reported ports · ${data.service.replaceAll('-',' ')} · ${data.originCurrent?'commander session':'last recorded position'} ${data.system}`;box.append(summary)
+    if (!ports.length) { const empty=document.createElement('p');empty.className='port-finder-empty';empty.textContent='No matching community ports were reported. This does not prove that no port exists.';box.append(empty);return }
+    for (const [index, port] of ports.slice(0, 12).entries()) {
+      const card=document.createElement('article');card.className='port-result'
+      const top=document.createElement('div');top.className='port-result-top'
+      const place=document.createElement('div');place.className='port-result-place'
+      const rank=document.createElement('span');rank.className='port-result-rank';rank.textContent=String(index+1).padStart(2,'0')+' / '+(port.type||'PORT').toUpperCase()
+      const station=document.createElement('strong');station.textContent=port.station
+      const system=document.createElement('small');system.textContent=port.system
+      place.append(rank,station,system)
+      const distance=document.createElement('div');distance.className='port-result-distance';distance.textContent=port.distanceLy==null?'Distance unknown':port.distanceLy===0?'IN SYSTEM':`${fmt(port.distanceLy)} ly`
+      top.append(place,distance);card.append(top)
+      const facts=document.createElement('div');facts.className='port-result-facts'
+      for (const [label,value] of [['ARRIVAL',port.arrivalLs==null?'Unknown':`${fmt(port.arrivalLs)} ls`],['PAD',port.pad===3?'Large':port.pad===2?'Medium':port.pad===1?'Small':'Unknown'],['REPORTED',age(port.updatedAt)]]) {
+        const fact=document.createElement('span');const name=document.createElement('em');name.textContent=label;const detail=document.createElement('b');detail.textContent=value;fact.append(name,detail);facts.append(fact)
+      }
+      card.append(facts)
+      const copy=document.createElement('button');copy.type='button';copy.textContent='Copy system for Elite ↗'
+      copy.addEventListener('click',async()=>{
+        try {
+          if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(port.system)
+          else {const field=document.createElement('textarea');field.value=port.system;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const ok=document.execCommand('copy');field.remove();if(!ok)throw Error('Copy unavailable')}
+          copy.textContent='Copied system ✓';$('port-status').textContent=`Copied ${port.system}. Paste it into Elite’s Galaxy Map and select Plot Route.`
+        } catch { $('port-status').textContent=`Copy unavailable. Enter ${port.system} in Elite’s Galaxy Map and select Plot Route.` }
+      })
+      card.append(copy);box.append(card)
+    }
+    if(ports.length>12){const more=document.createElement('p');more.className='port-finder-more';more.textContent=`Showing the first 12 of ${ports.length} reports. Change the order to inspect other ports.`;box.append(more)}
+  }
+  async function searchPorts() {
+    if(portBusy)return
+    const current=cache.route
+    if(!current?.system){$('port-status').textContent='No recorded system position is available yet.';return}
+    portBusy=true;const button=$('port-search');button.disabled=true
+    $('port-status').textContent=`Searching community station records near ${current.system}…`
+    try{
+      const params=new URLSearchParams({service:$('port-service').value,pad:$('port-pad').value})
+      const response=await fetch(`/api/nearest-port?${params}`,{cache:'no-store',signal:AbortSignal.timeout(13000)})
+      const data=await response.json()
+      if(!response.ok)throw Error(data.error||`Port search failed (${response.status})`)
+      if(cache.route?.system!==data.system){$('port-status').textContent='Your recorded system changed while searching. Search again from the new position.';return}
+      if($('port-service').value!==params.get('service')||$('port-pad').value!==params.get('pad')){$('port-status').textContent='Search again for the newly selected service and pad.';return}
+      portLast=data;renderPorts()
+      $('port-status').textContent=`${data.source||'Community reports'} · checked ${age(data.checkedAt)} · origin recorded ${age(data.originObservedAt)}. Verify services in Elite.`
+    }catch(error){portLast=null;$('port-results').replaceChildren();$('port-status').textContent=`Port search unavailable: ${error.message||'Try again shortly.'}`}
+    finally{portBusy=false;button.disabled=!cache.route?.system}
   }
   function renderTrade(d) {
     suggestMarketOrigin(d.system)
@@ -298,6 +359,9 @@
   $('trade-filter').addEventListener('input', () => { tradePage = 0; if (cache.trade) renderTrade(cache.trade) })
   $('trade-prev').addEventListener('click', () => { if (tradePage > 0 && cache.trade) { tradePage--; renderTrade(cache.trade) } })
   $('trade-next').addEventListener('click', () => { if (cache.trade) { tradePage++; renderTrade(cache.trade) } })
+  $('port-search').addEventListener('click',searchPorts)
+  $('port-order').addEventListener('change',renderPorts)
+  for(const id of ['port-service','port-pad']) $(id).addEventListener('change',()=>{if(portLast){portLast=null;$('port-results').replaceChildren();$('port-status').textContent='Search again for the selected service and pad.'}})
   $('market-signal-search').addEventListener('click', searchMarketSignal)
   for (const button of document.querySelectorAll('[data-market-example]')) button.addEventListener('click', () => { $('market-signal-commodity').value = button.dataset.marketExample; $('market-signal-commodity').focus() })
   $('market-signal-pad').addEventListener('change', renderMarketSignal)
