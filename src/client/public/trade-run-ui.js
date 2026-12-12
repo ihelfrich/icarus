@@ -29,7 +29,7 @@
     return hours < 1 ? '<1 h old' : `${hours} h old`
   }
   function text(id, value) { el(id).textContent = value }
-  function message(value) { const box = el('run-results'); box.replaceChildren(); box.textContent = value }
+  function message(value) { el('run-decision').hidden = true; const box = el('run-results'); box.replaceChildren(); box.textContent = value }
   function render() {
     const commodity = el('run-commodity').value
     const local = availableItems().find(x => x.name === commodity)
@@ -38,13 +38,16 @@
     text('run-destination', 'NEARBY BUYERS')
     text('run-destination-price', 'Search to compare')
     text('run-spread', '—')
+    el('run-spread').classList.remove('loss')
+    el('run-decision').hidden = true
     if (!market) return message('Open a commodity market in Elite to load your station’s purchase price.')
     if (!local) return message('Choose a commodity available for purchase at this station.')
     if (!reports || reports.side !== 'imports' || key(reports.commodity) !== key(commodity) || key(reports.system) !== key(market.system)) return message('Compare nearby buyers to see reported gross spreads.')
     const tons = Number(el('run-tons').value)
     if (!Number.isInteger(tons) || tons < 1 || tons > 100000) return message('Enter planned cargo between 1 and 100,000 tonnes.')
     const pad = Number(el('scout-pad').value)
-    const ranked = window.EliteTradeRun.rank(local, reports.offers, tons, pad)
+    const order = el('run-order').value
+    const ranked = window.EliteTradeRun.rank(local, reports.offers, tons, pad, order)
     const box = el('run-results'); box.replaceChildren()
     if (!ranked.length) return message('No comparable buyer reports meet these filters. This does not establish that no market exists.')
     const best = ranked[0]
@@ -52,10 +55,17 @@
     text('run-destination-price', `${money(best.sell)} cr/t · ${ageText(best.updatedAt)} · ${money(best.distanceLy)} ly`)
     text('run-spread', `${best.spread >= 0 ? '+' : '−'}${money(Math.abs(best.spread))} cr/t`)
     el('run-spread').classList.toggle('loss', best.spread < 0)
+    el('run-decision').hidden = false
+    text('run-capital', `${money(best.purchaseCost)} cr`)
+    text('run-gross', `${best.grossSpread >= 0 ? '+' : '−'}${money(Math.abs(best.grossSpread))} cr`)
+    el('run-gross').classList.toggle('loss', best.grossSpread < 0)
+    text('run-coverage', `${money(best.executableTons)} / ${money(tons)} t`)
+    text('run-coverage-note', best.quantityLimited ? 'Limited by recorded stock or demand' : best.volumeUncertain ? 'Volume estimate; source incomplete' : 'Full planned cargo, not reserved')
+    text('run-ages', `${ageText(market.observedAt).replace(' old', '')} / ${ageText(best.updatedAt).replace(' old', '')}`)
     const ages = [market.observedAt, best.updatedAt].map(t => Date.parse(t || ''))
     const stale = ages.some(t => !Number.isFinite(t) || Date.now() - t > 3600000)
     const note = document.createElement('div'); note.className = `run-note${stale ? ' run-stale' : ''}`
-    note.textContent = `${ranked.length} comparable reports${reports.truncated ? ' from the first 100 price-ranked reports; other buyers may be omitted' : ''} · local price ${ageText(market.observedAt)} · destination reports vary in age. ${stale ? 'At least one headline price is over an hour old or undated. Verify before buying.' : 'Verify both station prices before buying.'}`
+    note.textContent = `${ranked.length} comparable reports · sorted within the returned price-ranked sample${reports.truncated ? ' (first 100 only; other buyers may be omitted)' : ''} · local price ${ageText(market.observedAt)} · destination reports vary in age. ${stale ? 'At least one headline price is over an hour old or undated. Verify before buying.' : 'Verify both station prices before buying.'}`
     box.append(note)
     const shell = document.createElement('div'); shell.className = 'table-shell'
     const table = document.createElement('table'); const head = document.createElement('thead'); const hr = document.createElement('tr')
@@ -84,6 +94,7 @@
   })
   el('run-commodity').addEventListener('change', () => { selected = el('run-commodity').value; render() })
   el('run-tons').addEventListener('input', render)
+  el('run-order').addEventListener('change', render)
   el('scout-pad').addEventListener('change', render)
   window.addEventListener('elite:local-market', e => chooseMarket(e.detail))
   window.addEventListener('elite:trade-scout-result', e => { reports = e.detail; render() })

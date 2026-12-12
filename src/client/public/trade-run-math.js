@@ -35,10 +35,15 @@
       quantityLimited: executableTons < tons
     }
   }
-  function rank(local, reports, requestedTons, minimumPad) {
+  function rank(local, reports, requestedTons, minimumPad, order = 'gross') {
     if (!Array.isArray(reports)) return []
-    return reports.map(report => evaluate(local, report, requestedTons, minimumPad)).filter(Boolean)
-      .sort((a, b) => b.grossSpread - a.grossSpread || (a.distanceLy ?? Infinity) - (b.distanceLy ?? Infinity))
+    const rows = reports.map(report => evaluate(local, report, requestedTons, minimumPad)).filter(Boolean)
+    const ascending = field => (a, b) => (a[field] ?? Infinity) - (b[field] ?? Infinity)
+    const primary = order === 'distance' ? ascending('distanceLy')
+      : order === 'arrival' ? ascending('arrivalLs')
+      : order === 'freshness' ? (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+      : (a, b) => b.grossSpread - a.grossSpread
+    return rows.sort((a, b) => primary(a, b) || b.grossSpread - a.grossSpread || ascending('distanceLy')(a, b))
   }
   const api = { evaluate, rank }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
