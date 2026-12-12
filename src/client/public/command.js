@@ -51,6 +51,7 @@
     }
     put('destination', s.Destination?.Name || journey?.destination || 'No target selected')
     renderRoute()
+    window.updateCommandScope?.(journey)
     const fuel = typeof s.Fuel?.FuelMain === 'number' ? s.Fuel.FuelMain : journey?.fuel?.main
     const capacity = journey?.fuel?.capacity
     put('fuel', typeof fuel === 'number' ? `${num(fuel)} t` : '—')
