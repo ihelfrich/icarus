@@ -529,7 +529,13 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         selected = index
         styleRail()
         for view in views.values { view.isHidden = true }
-        if let existing = views[index] { web = existing; existing.isHidden = false; return }
+        if let existing = views[index] {
+            web = existing
+            existing.isHidden = false
+            let home = URL(string: urls[index])!
+            if existing.url?.path != home.path { existing.load(URLRequest(url: home)) }
+            return
+        }
         let view = WKWebView(); view.navigationDelegate = self; view.translatesAutoresizingMaskIntoConstraints = false; view.pageZoom = textScale
         webHost.addSubview(view)
         NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: webHost.topAnchor),view.bottomAnchor.constraint(equalTo: webHost.bottomAnchor),view.leadingAnchor.constraint(equalTo: webHost.leadingAnchor),view.trailingAnchor.constraint(equalTo: webHost.trailingAnchor)])

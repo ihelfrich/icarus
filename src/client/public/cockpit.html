@@ -1,23 +1,44 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Elite Cockpit</title>
-<style>
-:root{color-scheme:dark;--bg:#0b1119;--panel:#131e2a;--line:#2b3c4b;--muted:#a3b6c7;--amber:#ffbd69;--cyan:#76d8eb}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf4fa;font:16px -apple-system,BlinkMacSystemFont,sans-serif}header{padding:28px 32px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}h1{margin:4px 0;font-size:32px;letter-spacing:-1px}.eyebrow{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan)}.muted{color:var(--muted)}#clock{font:22px ui-monospace,monospace}main{padding:24px 32px}.notice{border:1px solid #7d5a31;background:#251d15;padding:16px 20px;border-radius:10px;line-height:1.5;color:#ffdaac}.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:20px 0}.tile,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}.label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}.value{font-size:28px;margin:10px 0;color:#fff;font-variant-numeric:tabular-nums}.sub{font-size:14px;color:var(--muted)}.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}h2{font-size:20px;margin:0 0 18px}a,button{display:inline-block;border:1px solid #486075;border-radius:7px;background:#1c3042;color:#ecf7ff;padding:10px 14px;text-decoration:none;font:inherit;cursor:pointer}a:hover,button:hover{background:#29485f}a:focus-visible,button:focus-visible{outline:3px solid var(--cyan)}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.route{max-height:260px;overflow:auto;list-style:none;padding:0}.route li{padding:11px 0;border-bottom:1px solid var(--line)}.row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}.badges{display:flex;gap:8px;flex-wrap:wrap}.badge{padding:8px 12px;border:1px solid var(--line);border-radius:5px;color:var(--muted)}.on{color:var(--cyan);border-color:#397b8b;background:#102e38}.shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.shortcuts div{background:#0e1721;padding:12px;border-radius:6px}kbd{display:block;margin-top:8px;color:var(--amber);font:14px ui-monospace,monospace}.footer{margin-top:22px;color:var(--muted);font-size:13px;line-height:1.6}@media(max-width:1000px){.tiles{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}header,main{padding:20px}}
-</style><link rel="stylesheet" href="/flightdeck.css">
-<header><div><div class="eyebrow">Flight operations / second screen</div><h1>Command deck</h1><div class="muted">Navigation, ship systems and trade intelligence</div></div><div><div id="clock"></div><div class="sub">Local time</div></div></header>
-<main><div class="notice" id="notice" role="status">Connecting to your local Elite journal…</div>
-<div class="tiles"><div class="tile"><div class="label">Current system</div><div class="value" id="system">—</div><div class="sub" id="station">Waiting for commander session</div></div><div class="tile"><div class="label">Ship</div><div class="value" id="ship">—</div><div class="sub" id="shipName">No loadout received</div></div><div class="tile"><div class="label">Fuel / cargo</div><div class="value" id="fuel">—</div><div class="sub" id="cargo">No ship telemetry</div></div><div class="tile"><div class="label">Power distribution</div><div class="value" id="pips">—</div><div class="sub">SYS / ENG / WEP · pips</div></div></div>
-<div class="grid"><section class="panel"><h2>Navigation</h2><a href="/journey.html">Open Journey · fuel and route planning</a><div class="row"><span class="muted">Destination</span><strong id="destination">—</strong></div><div class="row"><span class="muted">Surface coordinates</span><span id="coordinates">—</span></div><ul class="route" id="route"><li class="muted">Your plotted route will appear here when Elite writes NavRoute.json.</li></ul><div class="actions"><a href="/atlas.html">Stellar Atlas</a><a href="/system-atlas.html">System Atlas</a><a href="/ship-systems.html">Ship details</a><a href="/ship/cargo">Cargo</a></div></section>
-<section class="panel"><h2>Ship systems</h2><div id="flags" class="badges"><span class="badge">Awaiting telemetry</span></div><div class="row"><span class="muted">Fire group</span><span id="firegroup">—</span></div><div class="row"><span class="muted">Last status update</span><span id="updated">—</span></div><div class="row"><span class="muted">Last journal event</span><span id="event">—</span></div><p class="sub">Indicators report the last exported state, not a continuous instrument feed.</p></section>
-<section class="panel"><h2>Trade desk</h2><p class="muted">Compare station prices, available stock and demand. Check observation timestamps before committing to a route.</p><div class="actions"><a href="/market.html">Commodity markets</a><a href="https://inara.cz/elite/commodities/">Inara trade search</a></div><p class="footer">Market observations come from other players. They are not guaranteed current or automatically matched to your ship.</p></section>
-<section class="panel"><h2>Flight shortcuts</h2><div class="shortcuts"><div>75% throttle<kbd>Control + Option + 7</kbd></div><div>Stop throttle<kbd>Control + Option + 0</kbd></div><div>Next route target<kbd>Control + Option + R</kbd></div><div>Supercruise<kbd>Control + Option + J</kbd></div></div><p class="sub">Requires the optional EliteCockpit ship-control preset. Press keys with Elite focused.</p><a href="/controls.html">All bindings and setup</a></section></div>
-<div class="footer" id="profile">Performance profile: checking…</div></main>
-<script>
-const $=id=>document.getElementById(id);const put=(id,value)=>$(id).textContent=value??'—';const num=x=>typeof x==='number'?x.toLocaleString(undefined,{maximumFractionDigits:1}):'—';
-async function refresh(){try{const res=await fetch('/cockpit/state',{cache:'no-store'});if(!res.ok)throw Error('Telemetry reader unavailable');const d=await res.json();const s=d.status||{};const t=Date.parse(s.timestamp);const age=Number.isFinite(t)?Math.max(0,Math.round((Date.now()-t)/1000)):null;
-put('notice',d.sessionLoaded?`Commander session recorded. ${age!==null&&age>60?'Status is stale; values below are last reported.':'Showing Elite’s most recent exported state.'}`:'No active commander session recorded. Launch Elite and enter the game to populate navigation and ship instruments.');
-put('system',d.system);put('station',d.station||'Not docked / station unavailable');put('ship',d.ship);put('shipName',d.shipName||'Ship name unavailable');put('fuel',typeof s.Fuel?.FuelMain==='number'?num(s.Fuel.FuelMain)+' t fuel':'—');put('cargo',typeof s.Cargo==='number'?num(s.Cargo)+' t cargo'+(d.cargoCapacity?' / '+d.cargoCapacity+' t capacity':''):'No cargo telemetry');put('pips',Array.isArray(s.Pips)?s.Pips.map(x=>x/2).join(' / '):'—');put('destination',s.Destination?.Name);put('coordinates',typeof s.Latitude==='number'?`${s.Latitude.toFixed(4)}°, ${s.Longitude.toFixed(4)}° · ${num(s.Altitude)} m`:'No planetary coordinates');put('updated',Number.isFinite(t)?new Date(t).toLocaleString():'Unavailable');put('event',d.lastEvent);put('firegroup',typeof s.FireGroup==='number'?s.FireGroup+1:null);
-$('flags').replaceChildren();for(const [label,bit] of [['Docked',0],['Landed',1],['Gear',2],['Shields',3],['Supercruise',4],['FA off',5],['Hardpoints',6],['Cargo scoop',9],['Low fuel',19],['Overheating',20]]){const el=document.createElement('span');el.className='badge'+(d.sessionLoaded&&((s.Flags||0)&2**bit)?' on':'');el.textContent=label;$('flags').append(el)}
-$('route').replaceChildren();const route=d.route||[];if(route.length){for(const item of route.slice(0,100)){const el=document.createElement('li');el.textContent=item.StarSystem||'Unknown system';$('route').append(el)}}else{const el=document.createElement('li');el.className='muted';el.textContent='No exported route available.';$('route').append(el)}
-put('profile',d.profile?`Elite profile: ${d.profile.profile} · VSync ${d.profile.vsync?'on':'off'} · ${d.profile.resolution}. Performance has not been benchmarked.`:'Performance profile unavailable.');
-}catch(e){put('notice','Local telemetry connection unavailable. Reopen Elite Cockpit to restart its service.')}put('clock',new Date().toLocaleTimeString())}
-refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Command Deck · Elite Cockpit</title>
+<link rel="stylesheet" href="/command.css">
+<script src="/command.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="mast">
+    <div><div class="eyebrow">ELITE COCKPIT <span>/</span> FLIGHT OPERATIONS 00</div><h1>Command <em>Deck</em><b>.</b></h1><p>One glance before the next decision.</p></div>
+    <div class="clock"><strong id="clock">—</strong><span>LOCAL TIME</span></div>
+  </header>
+  <div class="feed"><span class="feed-dot" aria-hidden="true"></span><span id="notice" role="status">Connecting to your local Elite journal…</span><span id="last-event">AWAITING EVENT</span></div>
+  <section class="hero" aria-label="Current flight state">
+    <div class="position">
+      <div class="section-code">01 / WHERE YOU ARE</div>
+      <div class="position-inner"><div class="small-label">CURRENT SYSTEM</div><h2 id="system">—</h2><p id="station">Waiting for commander session</p></div>
+      <div class="position-grid"><div><small id="coords-label">GALACTIC COORDINATES</small><strong id="coordinates">—</strong></div><div><small>NAVIGATION TARGET</small><strong id="destination">—</strong></div></div>
+      <div class="route-strip"><div class="route-head"><span>FLIGHT PLAN</span><span id="route-status">NO EXPORTED ROUTE</span></div><ol id="route"><li>Plot a route in Elite to populate upcoming systems.</li></ol></div>
+      <div class="position-actions"><a class="primary-link" href="/atlas.html">Open Stellar Atlas <span>↗</span></a><a href="/system-atlas.html">System Atlas <span>↗</span></a><a href="/journey.html">Journey &amp; fuel <span>↗</span></a></div>
+    </div>
+    <div class="ship">
+      <div class="section-code">02 / WHAT YOU ARE FLYING</div>
+      <div class="ship-ident"><span>ACTIVE VESSEL</span><h2 id="ship">—</h2><p id="ship-name">No loadout recorded</p></div>
+      <div class="instrument-bank">
+        <div class="fuel-instrument"><svg viewBox="0 0 180 180" role="img" aria-label="Fuel capacity gauge"><circle class="gauge-track" cx="90" cy="90" r="68"/><circle id="fuel-arc" class="gauge-arc" cx="90" cy="90" r="68"/><circle class="gauge-inner" cx="90" cy="90" r="52"/></svg><div class="fuel-readout"><span>MAIN TANK</span><strong id="fuel">—</strong><small id="fuel-capacity">CAPACITY UNKNOWN</small></div></div>
+        <div class="power"><span class="small-label">POWER DISTRIBUTION</span><div class="pip"><span>SYS</span><div><i id="sys-bar"></i></div><strong id="sys-value">—</strong></div><div class="pip"><span>ENG</span><div><i id="eng-bar"></i></div><strong id="eng-value">—</strong></div><div class="pip"><span>WEP</span><div><i id="wep-bar"></i></div><strong id="wep-value">—</strong></div><div class="power-note">Elite's last exported distributor state</div></div>
+      </div>
+      <div class="ship-foot"><div><small>CARGO</small><strong id="cargo">—</strong></div><div><small>FIRE GROUP</small><strong id="firegroup">—</strong></div><div><small>MAX JUMP RANGE</small><strong id="jump-range">—</strong></div></div>
+      <a class="ship-link" href="/ship-systems.html">Inspect ship systems <span>↗</span></a>
+    </div>
+  </section>
+  <div class="lower">
+    <section class="readiness"><div class="section-code">03 / LIVE STATUS</div><h2>Flight indicators</h2><div id="flags" class="flags"><span>Waiting for status export</span></div><p id="updated">Last status update unavailable</p></section>
+    <section class="survey"><div class="section-code">04 / CARTOGRAPHY</div><h2>System survey</h2><div class="survey-score"><strong id="survey-progress">—</strong><span>FSS COVERAGE</span></div><div class="survey-rows"><div><span>Recorded bodies</span><strong id="survey-bodies">—</strong></div><div><span>Mapped surfaces</span><strong id="survey-mapped">—</strong></div><div><span>Bio signals</span><strong id="survey-bio">—</strong></div></div><a href="/explorer.html">Open Explorer <span>↗</span></a></section>
+    <section class="dispatch"><div class="section-code">05 / DISPATCH</div><h2>Choose your next task</h2><div class="dispatch-links"><a href="/market.html"><span>01 / TRADE</span><strong>Market desk</strong><small>Prices, stock and demand ↗</small></a><a href="/operations.html"><span>02 / FIELD</span><strong>Operations</strong><small>Contracts and recent activity ↗</small></a><a href="/controls.html"><span>03 / INPUT</span><strong>Control atlas</strong><small>Bindings and flight shortcuts ↗</small></a></div></section>
+  </div>
+  <footer><span id="profile">Checking Elite graphics profile…</span><span>JOURNAL DATA CAN LAG THE GAME HUD</span></footer>
+</main>
+</body>
+</html>
