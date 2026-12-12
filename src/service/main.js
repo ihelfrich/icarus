@@ -119,7 +119,16 @@ if (DEVELOPMENT) {
     if (req.url.split('?')[0] !== '/cockpit/explorer') return next()
     if (req.method !== 'GET') { res.writeHead(405); return res.end() }
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
-    try { res.end(JSON.stringify(journeyReader().explorer)) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Explorer telemetry unavailable'})) }
+    try {
+      const journey = journeyReader()
+      res.end(JSON.stringify({...journey.explorer, navigation: {
+        system: journey.system,
+        position: journey.position,
+        positionObservedAt: journey.positionObservedAt,
+        maxJumpRange: journey.routeProfile?.maxJumpRange ?? null,
+        loaded: journey.loaded
+      }}))
+    } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Explorer telemetry unavailable'})) }
   }
   const operationsHandler = (req, res, next) => {
     if (req.url.split('?')[0] !== '/cockpit/operations') return next()
