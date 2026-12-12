@@ -276,9 +276,13 @@ function updateBeacon(){
  const box=el('field-beacon'),requested=el('beacon-origin').value.trim(),journal=pos(data.position);
  const mapped=Boolean(nearbyReport&&nearbyOrigin&&(manualOrigin||journal&&nearbyOrigin===journal.join(',')));
  const sameRequest=mapped&&(requested?manualOrigin?.name.toLocaleLowerCase()===requested.toLocaleLowerCase():!manualOrigin);
+ if(!mapped)box.classList.remove('is-expanded');
  box.classList.toggle('is-loaded',mapped);box.classList.toggle('is-busy',nearbyBusy);
+ el('beacon-toggle').hidden=!mapped;
+ el('beacon-toggle').setAttribute('aria-expanded',String(box.classList.contains('is-expanded')));
+ el('beacon-toggle').textContent=box.classList.contains('is-expanded')?'Collapse sector tools ↙':'Browse another sector ↗';
  put('beacon-title',mapped?nearby.length?`${nearby.length} systems in view`:'No nearby reports in sample':requested?'Browse another sector':journal?'Reveal the neighborhood':'Choose a system to browse');
- put('beacon-description',mapped?`${nearbyReport.source||'Community reports'} · ${nearbyReport.radius} ly around ${nearbyReport.originName}. ${manualOrigin?'Browse origin, not ship position. ':''}Coverage is incomplete.`:requested?`Look up ${requested} in EDSM, then map its reported neighbors. This does not move your ship.`:journal?`Map community-reported stars around ${data.system||'your last recorded position'}. Load only when you choose.`:'Enter a system name to browse without launching Elite.');
+ put('beacon-description',mapped?`${nearbyReport.source||'Community reports'} · ${nearbyReport.radius} ly around ${nearbyReport.originName}. ${manualOrigin?'Browse origin, not ship position. ':''}Coverage is incomplete.`:requested?`Look up ${requested} in EDSM, then map its reported neighbors. This does not move your ship.`:journal?`Map community-reported stars around ${data.system||'your last recorded position'}. Selecting Nearby loads the journal neighborhood.`:'Enter a system name to browse without launching Elite.');
  put('beacon-load',nearbyBusy?'Scanning community reports…':sameRequest?'Refresh nearby reports ↗':'Map selected sector ↗');
  el('beacon-load').disabled=(!journal&&!requested)||nearbyBusy;
 }
@@ -299,6 +303,7 @@ async function loadNearby(){
   nearby=list(result.systems).filter(x=>pos(x.position));nearbyOrigin=result.center.join(',');
   manualOrigin=requested?{name:result.origin.name,position:result.center}:null;
   nearbyReport={...result,originName:result.origin?.name||data.system||'last position'};
+  el('field-beacon').classList.remove('is-expanded');
   selected=manualOrigin?.name.toLocaleLowerCase()||data.system?.toLocaleLowerCase()||null;
   userMode=true;mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
   put('modeLabel',labels.nearby);el('rows').dataset.key='';fitPending=true;update(data);
@@ -503,7 +508,10 @@ for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('clic
  if(mode==='nearby'&&!nearby.length)document.querySelector('.nearby-field').open=true;
  const rows=filterRows();if(!rows.some(x=>x.key===selected))selected=rows[0]?.key??null;
  el('rows').dataset.key='';put('modeLabel',labels[mode]);renderList();fitPending=true;drawSoon();
+ if(mode==='nearby'&&!nearby.length&&(pos(data.position)||el('beacon-origin').value.trim()))void loadNearby();
 });
+el('map-focus').addEventListener('click',()=>{const focused=document.body.classList.toggle('map-focus');el('map-focus').setAttribute('aria-pressed',String(focused));el('map-focus').setAttribute('aria-label',focused?'Restore map layout':'Expand map');el('map-focus').textContent=focused?'Restore panels ↙':'Expand map ↗';fitPending=true;drawSoon();});
+el('beacon-toggle').addEventListener('click',()=>{const expanded=el('field-beacon').classList.toggle('is-expanded');el('beacon-toggle').setAttribute('aria-expanded',String(expanded));el('beacon-toggle').textContent=expanded?'Collapse sector tools ↙':'Browse another sector ↗';});
 for(const b of document.querySelectorAll('[data-plane]'))b.addEventListener('click',()=>{
  plane=b.dataset.plane;for(const t of document.querySelectorAll('[data-plane]'))t.setAttribute('aria-pressed',String(t===b));
  put('axes',planes[plane][2]);fitPending=true;drawSoon();
