@@ -7,6 +7,12 @@
   const communityEndpoint = touch ? '/api/edsm-bodies' : '/cockpit/edsm-bodies'
   if (touch) $('back').href = '/atlas.html?surface=touch'
   const fmt = x => typeof x === 'number' && Number.isFinite(x) ? new Intl.NumberFormat(undefined, {maximumFractionDigits: 1}).format(x) : '—'
+  const orbitDistance = metres => {
+    if (typeof metres !== 'number' || !Number.isFinite(metres) || metres < 0) return null
+    const au = metres / 149597870700
+    if (au >= .01) return `${new Intl.NumberFormat(undefined, {maximumFractionDigits: au < 1 ? 3 : 2}).format(au)} AU`
+    return metres >= 1000 ? `${fmt(metres / 1000)} km` : `${fmt(metres)} m`
+  }
   const make = (tag, attrs = {}, content) => {
     const node = document.createElementNS(ns, tag)
     for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value))
@@ -40,16 +46,19 @@
     text.append(title, sub); head.append(portrait, text); box.append(head)
     const source = document.createElement('div'); source.className = 'source-tag' + (body.source === 'community' ? ' community-source' : '')
     source.textContent = body.source === 'community' ? 'EDSM COMMUNITY REPORT / NOT YOUR SCAN' : 'YOUR LOCAL ELITE JOURNAL'; box.append(source)
+    const parent = bodies().find(item => item.id != null && item.id === body.parentId)
     const rows = body.source === 'community' ? [
+      ['Orbits', parent ? bodyName(parent) : null],
       ['Reported', body.updatedAt ? new Date(body.updatedAt).toLocaleDateString() : null],
       ['Distance from arrival', body.distanceLs == null ? null : `${fmt(body.distanceLs)} ls`],
-      ['Orbit radius', body.orbitalRadiusM == null ? null : `${fmt(body.orbitalRadiusM / 149597870700)} AU`],
+      ['Orbit radius', orbitDistance(body.orbitalRadiusM)],
       ['Orbital period', body.orbitalPeriodS == null ? null : `${fmt(body.orbitalPeriodS / 86400)} days`]
     ] : [
+      ['Orbits', parent ? bodyName(parent) : null],
       ['DSS mapping', body.mapped ? 'Recorded' : 'Not recorded'],
       ['Discovery at scan', body.wasDiscovered === false ? 'Unclaimed candidate' : body.wasDiscovered === true ? 'Previously discovered' : 'Unknown'],
       ['Distance from arrival', body.distanceLs == null ? null : `${fmt(body.distanceLs)} ls`],
-      ['Orbit radius', body.orbitalRadiusM == null ? null : `${fmt(body.orbitalRadiusM / 149597870700)} AU`],
+      ['Orbit radius', orbitDistance(body.orbitalRadiusM)],
       ['Orbital period', body.orbitalPeriodS == null ? null : `${fmt(body.orbitalPeriodS / 86400)} days`],
       ['Surface gravity', body.gravity == null ? null : `${fmt(body.gravity / 9.80665)} g`],
       ['Temperature', body.temperature == null ? null : `${fmt(body.temperature)} K`],
@@ -153,11 +162,26 @@
         positions.set(body.id, [x, y]); world(group, body, x, y, index)
       })
     }
-    for (const body of worlds.filter(item => known.get(item.parentId) && !known.get(item.parentId).isStar).slice(0, 40)) {
-      const parent = positions.get(body.parentId); if (!parent) continue
-      const angle = (body.id ?? 1) * 2.399963, x = parent[0] + Math.cos(angle) * 24, y = parent[1] + Math.sin(angle) * 24
-      group.append(make('circle', {cx: parent[0], cy: parent[1], r: 24, fill: 'none', stroke: '#b6d2dc', 'stroke-opacity': .3, 'stroke-width': 1}))
-      positions.set(body.id, [x, y]); world(group, body, x, y, 20)
+    const satellites = new Map()
+    for (const body of worlds.filter(item => known.get(item.parentId) && !known.get(item.parentId).isStar)) {
+      if (!satellites.has(body.parentId)) satellites.set(body.parentId, [])
+      satellites.get(body.parentId).push(body)
+    }
+    for (const [parentId, children] of satellites) {
+      const parent = positions.get(parentId); if (!parent) continue
+      children.sort((a, b) => (a.orbitalRadiusM ?? Infinity) - (b.orbitalRadiusM ?? Infinity) || (a.id ?? Infinity) - (b.id ?? Infinity))
+      let start = 0
+      for (const [ring, capacity] of [4, 8, 12].entries()) {
+        const items = children.slice(start, start + capacity); start += capacity
+        if (!items.length) break
+        const radius = [38, 70, 103][ring]
+        group.append(make('circle', {cx: parent[0], cy: parent[1], r: radius, fill: 'none', stroke: '#b6d2dc', 'stroke-opacity': .27, 'stroke-width': 1, 'stroke-dasharray': ring ? '3 8' : ''}))
+        items.forEach((body, index) => {
+          const angle = -Math.PI / 2 + index * Math.PI * 2 / items.length + ring * .42
+          const x = parent[0] + Math.cos(angle) * radius, y = parent[1] + Math.sin(angle) * radius
+          positions.set(body.id, [x, y]); world(group, body, x, y, 20)
+        })
+      }
     }
     if (sortedStars.length > 1) {
       const [x, y] = starPositions.get(sortedStars[1].id)
