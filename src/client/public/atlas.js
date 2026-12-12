@@ -2,7 +2,7 @@
 'use strict';
 const el=id=>document.getElementById(id), canvas=el('map'), ctx=canvas.getContext('2d');
 const planes={'3d':[-1,-1,'3D • DRAG TO ROTATE'],xz:[0,2,'X/Z • GALACTIC PLANE'],xy:[0,1,'X/Y • VERTICAL PROFILE'],yz:[1,2,'Y/Z • SIDE PROFILE']};
-const labels={route:'FLIGHT PLAN',history:'FLIGHT RECORD',explore:'EXPLORATION SURVEY',nearby:'COMMUNITY NEIGHBORHOOD'};
+const labels={route:'NAVIGATION SYSTEMS',history:'FLIGHT RECORD',explore:'EXPLORATION SURVEY',nearby:'COMMUNITY NEIGHBORHOOD'};
 const C={route:'#6eeee9',history:'#c6abff',fuel:'#acd992',survey:'#ffbe76',current:'#ffffff',community:'#ffdf8d',nearby:'#88b6e4',marketBuy:'#8af0b3',marketSell:'#ffa9a1'};
 const n=(v)=>typeof v==='number'&&Number.isFinite(v);
 const pos=p=>Array.isArray(p)&&p.length===3&&p.every(n)?p:null;
@@ -366,7 +366,7 @@ function renderPorts(){
  const ranked=[...ports].sort((a,b)=>order==='arrival'?(a.arrivalLs??Infinity)-(b.arrivalLs??Infinity)||(a.distanceLy??Infinity)-(b.distanceLy??Infinity):order==='freshness'?(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)||(a.distanceLy??Infinity)-(b.distanceLy??Infinity):(a.distanceLy??Infinity)-(b.distanceLy??Infinity)||(a.arrivalLs??Infinity)-(b.arrivalLs??Infinity));
  if(!ranked.length){put('port-status','No matching reported dockable port in the source’s nearest results. Widen your criteria or use Elite’s Galaxy Map.');return}
  const origin=portOriginCurrent?`current journal system ${portOrigin}`:`last recorded system ${portOrigin}${portOriginObservedAt?` (${new Date(portOriginObservedAt).toLocaleString()})`:''}`;
- put('port-status',`${ranked.length} reported ports near ${origin}. Sorted ${order==='arrival'?'by arrival distance':order==='freshness'?'by report date':'by straight-line system distance'} within the returned sample; verify your actual position, route and access in Elite.`);
+ put('port-status',`${ranked.length} reported ports near ${origin}${ranked.length>12?' · showing 12':''}. Sorted ${order==='arrival'?'by arrival distance':order==='freshness'?'by report date':'by straight-line system distance'} within the returned sample; verify your actual position, route and access in Elite.`);
  for(const port of ranked.slice(0,12)){
   const row=set('div');row.className='port-result';
   const pick=set('button');pick.type='button';pick.className='port-pick';pick.append(set('strong',port.station),set('small',`${port.system} · ${format(port.distanceLy)} ly · ${port.type} · ${port.arrivalLs==null?'arrival unknown':format(port.arrivalLs)+' ls arrival'} · ${port.updatedAt?new Date(port.updatedAt).toLocaleDateString():'report date unknown'}`));
