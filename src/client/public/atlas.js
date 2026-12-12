@@ -15,7 +15,7 @@ let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route',
 let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false,portOrigin='',portOriginCurrent=false,portOriginObservedAt=null;
 let marketOffers=[],marketQuery=null,selectedMarket=null,marketBusy=false;
 let corridors=[],selectedCorridor=null,corridorBusy=false;
-let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null,manualOrigin=null;
+let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null,manualOrigin=null,automaticNearbyKey='';
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -289,7 +289,8 @@ function updateBeacon(){
  put('beacon-load',nearbyBusy?'Scanning community reports…':sameRequest?'Refresh nearby reports ↗':'Map selected sector ↗');
  el('beacon-load').disabled=(!journal&&!requested)||nearbyBusy;
 }
-async function loadNearby(){
+async function loadNearby(options){
+ const automatic=options?.automatic===true;
  const requested=el('beacon-origin').value.trim(),journal=pos(data.position);
  if(!requested&&!journal){put('nearby-status','Enter a system name in the map panel, or record a system arrival in Elite.');return;}
  if(nearbyBusy)return;
@@ -307,9 +308,17 @@ async function loadNearby(){
   manualOrigin=requested?{name:result.origin.name,position:result.center}:null;
   nearbyReport={...result,originName:result.origin?.name||data.system||'last position'};
   el('field-beacon').classList.remove('is-expanded');
-  selected=manualOrigin?.name.toLocaleLowerCase()||data.system?.toLocaleLowerCase()||null;
-  userMode=true;mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
-  put('modeLabel',labels.nearby);el('rows').dataset.key='';fitPending=true;update(data);
+  if(!automatic){
+   selected=manualOrigin?.name.toLocaleLowerCase()||data.system?.toLocaleLowerCase()||null;
+   userMode=true;mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+   put('modeLabel',labels.nearby);
+  }
+  el('rows').dataset.key='';fitPending=true;update(data);
+  if(automatic&&!userMode&&!list(data.route).length){
+   mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+   selected=filterRows()[0]?.key??null;put('modeLabel',labels.nearby);el('rows').dataset.key='';
+   renderList();fitPending=true;drawSoon();
+  }
   put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${requested?'EDSM browse origin':data.loaded?'current journal':'last recorded'} ${nearbyReport.originName}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} ${requested?'This is not your ship position. ':''}Absence does not establish first discovery.`);
  }catch(error){put('nearby-status',`Nearby reports unavailable: ${error.message}. Your journal map remains usable.`)}
  finally{nearbyBusy=false;el('nearby-load').disabled=false;updateBeacon();}
@@ -486,6 +495,11 @@ async function poll(){
   const d=await r.json();if(!d||Array.isArray(d)||typeof d!=='object'||d.error)throw Error('Invalid telemetry');
   const key=JSON.stringify([d.system,d.position,d.destination,d.route,d.history,d.explorer?.systems,d.loaded,d.remainingJumps,d.remainingDistance]);
   if(key!==lastDataKey){lastDataKey=key;update(d);}
+  const positionKey=pos(d.position)?.join(',')||'';
+  if(!d.loaded&&!list(d.route).length&&positionKey&&!userMode&&!inboundScout&&!el('beacon-origin').value.trim()&&automaticNearbyKey!==positionKey){
+   automaticNearbyKey=positionKey;
+   void loadNearby({automatic:true});
+  }
   put('status',d.loaded?'Journal online':'No active session');
   document.querySelector('.signal').classList.toggle('live',Boolean(d.loaded));
  }catch {put('status',layout?'Feed unavailable · last data':'Journal unavailable');document.querySelector('.signal').classList.remove('live');}
