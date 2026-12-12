@@ -23,6 +23,7 @@ const routes = new Map([
   ['/api/controls', '/cockpit/controls'],
   ['/api/edsm', '/cockpit/edsm'],
   ['/api/edsm-bodies', '/cockpit/edsm-bodies'],
+  ['/api/edsm-route', '/cockpit/edsm-route'],
   ['/api/nearest-port', '/cockpit/nearest-port']
 ])
 const files = new Map([
@@ -36,6 +37,15 @@ const files = new Map([
   ['/system-atlas.html', ['system-atlas.html', 'text/html; charset=utf-8']],
   ['/system-atlas.css', ['system-atlas.css', 'text/css; charset=utf-8']],
   ['/system-atlas.js', ['system-atlas.js', 'application/javascript; charset=utf-8']],
+  ['/explorer.html', ['explorer.html', 'text/html; charset=utf-8']],
+  ['/explorer-legacy.css', ['explorer-legacy.css', 'text/css; charset=utf-8']],
+  ['/explorer-deck.css', ['explorer-deck.css', 'text/css; charset=utf-8']],
+  ['/explorer.js', ['explorer.js', 'application/javascript; charset=utf-8']],
+  ['/frontier-board.js', ['frontier-board.js', 'application/javascript; charset=utf-8']],
+  ['/survey.css', ['survey.css', 'text/css; charset=utf-8']],
+  ['/survey.js', ['survey.js', 'application/javascript; charset=utf-8']],
+  ['/prospecting.css', ['prospecting.css', 'text/css; charset=utf-8']],
+  ['/prospecting.js', ['prospecting.js', 'application/javascript; charset=utf-8']],
   ['/flightdeck.css', ['flightdeck.css', 'text/css; charset=utf-8']],
   ['/flightdeck-fonts.css', ['flightdeck-fonts.css', 'text/css; charset=utf-8']],
   ['/ship-systems.html', ['ship-systems.html', 'text/html; charset=utf-8']],
@@ -61,12 +71,13 @@ function headers(res) {
 function deny(res, status) { res.writeHead(status); res.end(status === 401 ? 'Pair this iPad from Elite Cockpit.' : 'Unavailable') }
 async function serve(req, res, token) {
   headers(res)
-  if (req.method !== 'GET' || !req.url || req.url.length > 200) return deny(res, 405)
+  if (req.method !== 'GET' || !req.url) return deny(res, 405)
+  const pathname = new URL(req.url, `http://${host}:${port}`).pathname
+  if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : 200)) return deny(res, 405)
   const expectedHost = `${host}:${port}`
   if (req.headers.host !== expectedHost) return deny(res, 403)
   const origin = req.headers.origin
   if (origin && origin !== `http://${expectedHost}`) return deny(res, 403)
-  const pathname = new URL(req.url, `http://${expectedHost}`).pathname
   if (pathname === '/health') {
     if (!equal(req.headers['x-elite-touch-health'] || '', token)) return deny(res, 401)
     res.writeHead(200, {'Content-Type':'text/plain'}); return res.end('ready')
@@ -86,8 +97,8 @@ async function serve(req, res, token) {
   if (routes.has(pathname)) {
     try {
       const params = new URL(req.url, `http://${expectedHost}`).searchParams
-      const query = ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : ''
-      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/edsm-bodies','/api/nearest-port'].includes(pathname) ? 10000 : 3000), headers:{Accept:'application/json'}})
+      const query = ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : pathname === '/api/edsm-route' ? `?${new URLSearchParams(params).toString()}` : ''
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/edsm-bodies','/api/nearest-port','/api/edsm-route'].includes(pathname) ? 13000 : 3000), headers:{Accept:'application/json'}})
       if (!response.ok) throw Error('upstream')
       const length = Number(response.headers.get('content-length'))
       if (length > 2_000_000) throw Error('large')

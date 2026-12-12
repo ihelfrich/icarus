@@ -154,6 +154,14 @@ if (DEVELOPMENT) {
   }
   const edsmLookup = require('./edsm').createLookup()
   const edsmBodiesLookup = require('./edsm-bodies').createLookup()
+  const edsmRouteLookup = require('./edsm-route').createLookup()
+  const edsmRouteHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/edsm-route') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { const names = new URL(req.url, 'http://127.0.0.1').searchParams.getAll('name'); res.end(JSON.stringify(await edsmRouteLookup(names))) }
+    catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Route community lookup unavailable'})) }
+  }
   const edsmBodiesHandler = async (req, res, next) => {
     if (req.url.split('?')[0] !== '/cockpit/edsm-bodies') return next()
     if (req.method !== 'GET') { res.writeHead(405); return res.end() }
@@ -189,7 +197,7 @@ if (DEVELOPMENT) {
     res.writeHead(302, {Location: '/system-atlas.html', 'Cache-Control': 'no-store'})
     res.end()
   }
-  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(edsmBodiesHandler).use(nearestPortHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 
