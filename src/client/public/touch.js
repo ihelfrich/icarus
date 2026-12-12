@@ -111,6 +111,27 @@
     put('explore-age', 'Available journal window')
     put('explore-system', d.current)
     for (const key of ['visited','scanned','candidates','confirmed']) put(`explore-${key}`, fmt((d.totals || {})[key]))
+    const s = d.currentSurvey || {}
+    put('explore-fss', s.allBodiesFound ? 'FSS complete' : s.fssProgress == null ? 'FSS unreported' : `FSS ${Math.round(s.fssProgress*100)}%`)
+    put('explore-mapped', fmt(s.mapped))
+    put('explore-bio', fmt(s.biologicalSignals))
+    put('explore-organic', fmt(s.organicAnalysed))
+    put('explore-priority', fmt((s.priority || []).length))
+    const survey = $('explore-survey-list'); survey.replaceChildren()
+    const targets = (s.priority || []).slice(0, 4)
+    const species = (s.organics || []).slice(-4)
+    if (!targets.length && !species.length) survey.textContent = 'No priority world or organic sample recorded in this system.'
+    else {
+      for (const b of targets) { const row=document.createElement('div');row.className='item';pair(row,b.name,`${b.reason} · ${b.mapped?'Mapped':'Mapping unreported'}`);survey.append(row) }
+      for (const o of species) { const row=document.createElement('div');row.className='item';pair(row,o.species,`Organic · ${o.stage||'stage unknown'}`);survey.append(row) }
+    }
+    const p = d.prospecting || {}
+    put('explore-distance', p.currentDistanceFromSol == null ? null : `${fmt(p.currentDistanceFromSol)} ly`)
+    put('explore-sample', p.recentSurveyed ? `${p.recentCandidateSystems} / ${p.recentSurveyed} recent systems` : 'No local sample')
+    put('explore-yield', p.recentSurveyed >= 3 ? `${Math.round(p.recentRate * 100)}%` : null)
+    const boxes = $('explore-boxels');boxes.replaceChildren()
+    if (!(p.boxels || []).length) boxes.textContent = 'Survey at least two systems in a procedural cluster to see a local yield.'
+    else for (const box of p.boxels.slice(0, 4)) { const row = document.createElement('div');row.className = 'item';pair(row,box.name,`${box.systemsWithCandidates} / ${box.surveyed} systems with an unclaimed body`);boxes.append(row) }
     itemList('explore-list', Array.isArray(d.upcoming) ? d.upcoming.slice(0, 12) : [], 'Plot a route in Elite to see upcoming systems.', (li, r) => pair(li, r.name || 'Unknown system', r.star ? `${r.star} primary` : 'Primary unreported'))
     $('notice').textContent = 'Discovery candidates are journal observations. First discovery is confirmed only when Elite credits the sale.'
   }
