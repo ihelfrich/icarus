@@ -122,6 +122,7 @@
   }
   $('watch-nearby').addEventListener('click', async () => {
     if (checking || !explorer?.navigation?.position) { $('watch-status').textContent = 'A recorded galactic position is needed to find nearby reports.'; return }
+    $('watch-briefing').replaceChildren()
     const radius = $('nearby-radius').value
     const originKey = explorer.navigation.position.join(',')
     checking = true; $('watch-nearby').disabled = true; $('watch-status').textContent = `Loading community positions within ${radius} ly of the last recorded position…`
@@ -157,20 +158,35 @@
     if (checking) return
     const names = [...new Set($('watch-names').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean))]
     if (!names.length || names.length > 12 || names.some(name => name.length > 100)) { $('watch-status').textContent = 'Enter 1 to 12 system names, each at most 100 characters.'; return }
+    const upcoming = explorer?.upcoming || []
+    const plotted = names.every((name, index) => upcoming[index]?.name?.toLowerCase() === name.toLowerCase())
     checking = true; $('watch-check').disabled = true; $('watch-status').textContent = `Checking ${names.length} chosen names with EDSM…`
     try {
       const params = new URLSearchParams(); for (const name of names) params.append('name', name)
       const response = await fetch(`${touch ? '/api/edsm-route' : '/cockpit/edsm-route'}?${params}`, {cache: 'no-store', signal: AbortSignal.timeout(12000)})
       const data = await response.json(); if (!response.ok) throw Error(data.error || 'Community lookup unavailable')
       const box = $('watch-results'); box.replaceChildren()
+      const briefing = $('watch-briefing'); briefing.replaceChildren()
       scouts = data.systems.filter(row => row.reported && row.coordinates && [row.coordinates.x, row.coordinates.y, row.coordinates.z].every(Number.isFinite)).map(row => ({...row, source: 'EDSM', position: [row.coordinates.x, row.coordinates.y, row.coordinates.z]}))
       selectedScout = null; draw()
-      for (const row of data.systems) {
+      if (plotted) {
+        const confirmed = data.systems.filter(row => row.scoopable === true).length
+        const unavailable = data.systems.filter(row => row.scoopable === false).length
+        const unknown = data.systems.length - confirmed - unavailable
+        const heading = document.createElement('strong'), detail = document.createElement('span')
+        heading.textContent = `PLOTTED ROUTE · ${data.systems.length} STOPS`
+        detail.textContent = `EDSM primary-star reports: ${confirmed} scoopable · ${unavailable} non-scoopable · ${unknown} unknown. Use Journey for the game's exported fuel plan.`
+        briefing.append(heading, detail)
+      }
+      for (const [index, row] of data.systems.entries()) {
+        const entry = document.createElement('div'); entry.className = 'watch-entry'
         const button = document.createElement('button'); button.type = 'button'; button.className = `watch-row${row.reported ? '' : ' unreported'}`
         const info = document.createElement('span'), name = document.createElement('strong'), note = document.createElement('small'), state = document.createElement('span')
         const scout = scouts.find(item => item.name === row.name)
         const visited = (explorer?.systems || []).find(item => item.name.toLowerCase() === row.name.toLowerCase())
-        name.textContent = row.name; note.textContent = row.reported ? [row.primaryStar, row.scoopable === true ? 'Scoopable reported' : row.scoopable === false ? 'Not scoopable in report' : null, scout ? scoutDetail(scout) : 'No reported coordinates'].filter(Boolean).join(' · ') : 'No matching EDSM community entry · position and route unknown'
+        const leg = plotted && Number.isFinite(upcoming[index]?.distance) ? `${fmt(upcoming[index].distance)} ly plotted leg` : null
+        name.textContent = `${plotted ? `${String(index + 1).padStart(2, '0')} / ` : ''}${row.name}`
+        note.textContent = row.reported ? [leg, row.primaryStar || (plotted ? upcoming[index]?.star : null), row.scoopable === true ? 'EDSM: scoopable primary' : row.scoopable === false ? 'EDSM: non-scoopable primary' : 'EDSM scoopability unknown', scout ? scoutDetail(scout) : 'No EDSM coordinates'].filter(Boolean).join(' · ') : [leg, plotted ? upcoming[index]?.star : null, 'No matching EDSM entry · check discovery and fuel in Elite'].filter(Boolean).join(' · ')
         state.className = 'watch-state'; state.textContent = visited ? 'VISITED' : scout ? scope === 'all' || (distance(currentPosition(), scout) ?? Infinity) <= 250 ? 'ON MAP' : 'FAR' : row.reported ? 'REPORTED' : 'NO REPORT'
         button.dataset.name = row.name
         if (scout && !visited && (distance(currentPosition(), scout) ?? Infinity) > 250) button.dataset.far = 'true'
@@ -180,7 +196,8 @@
           else if (scout) selectScout(scout)
           else { $('system-query').value = row.name; $('watch-status').textContent = `${row.name} has no EDSM coordinates. Look it up in Elite’s Galaxy Map; no discovery or route claim is possible from this report.` }
         })
-        box.append(button)
+        const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'watch-copy'; copy.textContent = 'COPY'; copy.setAttribute('aria-label', `Copy ${row.name} for Elite Galaxy Map`); copy.addEventListener('click', () => copyName(row.name))
+        entry.append(button, copy); box.append(entry)
       }
       $('watch-status').textContent = `${scouts.length} reported positions available · ${data.systems.filter(row => !row.reported).length} names without an EDSM report · checked ${new Date(data.checkedAt).toLocaleTimeString()}. Local map shows scouts within 250 ly; select a distant result for the all distance view. Direct distance and minimum jumps are guides; plot the actual route in Elite.`
     } catch (error) { $('watch-status').textContent = `EDSM watch unavailable: ${error.message}. No discovery status inferred.` }
