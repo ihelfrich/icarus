@@ -72,23 +72,23 @@ function renderReadout(){
  if(!row){put('readout-kicker','NO SELECTION');put('readout-system','Select a recorded star');put('readout-distance','—');put('readout-range','—');put('readout-note','Select a point or use the system list.');return;}
  put('readout-system',row.name);
  if(row.current){put('readout-kicker',data.loaded?'CURRENT POSITION':'LAST RECORDED POSITION');put('readout-distance','ORIGIN');put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');put('readout-note',data.loaded?'Journal position · check ship fuel before travel':'Journal position · Elite is offline');return;}
- put('readout-kicker',row.community?'COMMUNITY DESTINATION':row.markets?.length?'MARKET REPORT SYSTEM':row.ports?.length?'REPORTED PORT SYSTEM':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEYED SYSTEM':row.communityNearby?'EDSM NEARBY REPORT':'JOURNAL ARRIVAL');
+ put('readout-kicker',row.community?'COMMUNITY DESTINATION':row.markets?.length?'MARKET REPORT SYSTEM':row.ports?.length?'REPORTED PORT SYSTEM':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEYED SYSTEM':row.communityNearby?nearbyReport?.sampled?'SAMPLED NEARBY SYSTEM':'COMMUNITY NEARBY REPORT':'JOURNAL ARRIVAL');
  if(!origin||!row.p){put('readout-distance','DISTANCE UNKNOWN');put('readout-range','—');put('readout-note','Both systems need recorded coordinates.');return;}
  const distance=Math.hypot(...row.p.map((v,i)=>v-origin[i]));
  put('readout-distance',`${format(distance)} ly direct`);
  put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');
- put('readout-note',row.communityNearby?'EDSM reported coordinates. Presence here does not establish discovery status; verify a route in Elite.':n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
+ put('readout-note',row.communityNearby?`Coordinates from ${nearbyReport?.source||'community reports'}; discovery status and route unverified in Elite.`:n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
 }
 function renderDetails(){
  const details=el('details');const row=model.find(x=>x.key===selected);
  if(!row){details.replaceChildren(set('p','Select a system to inspect its recorded coordinates and survey details.'));return;}
- const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.markets?.length?'MARKET REPORT':row.ports?.length?'PORT REPORT':row.survey?'SURVEY RECORD':row.communityNearby?'EDSM NEARBY REPORT':'JOURNAL RECORD');top.className='eyebrow';
+ const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.markets?.length?'MARKET REPORT':row.ports?.length?'PORT REPORT':row.survey?'SURVEY RECORD':row.communityNearby?nearbyReport?.sampled?'SAMPLED NEARBY SYSTEM':'COMMUNITY NEARBY REPORT':'JOURNAL RECORD');top.className='eyebrow';
  const info=set('dl');const add=(k,v)=>{if(v!==null&&v!==undefined&&v!==''){info.append(set('dt',k),set('dd',v));}};
  add('Coordinates',row.p?.map(format).join(' / ')); add('Star class',row.star);add('Scoopable',row.scoopable===true?'Yes':row.scoopable===false?'No':null);
  add('Jump length',n(row.leg)?format(row.leg)+' ly':null);add('Recorded visits',row.visits||null);
  if(row.arrived){const t=new Date(row.arrived);if(!Number.isNaN(t.valueOf()))add('Last arrival',t.toLocaleString());}
  add('Bodies scanned',row.survey?.scanned);add('Bodies mapped',row.survey?.mapped);add('Confirmed at sale',row.survey?.confirmed);
- if(row.communityNearby){add('Nearby report',`${format(row.nearbyDistance)} ly from ${nearbyReport?.origin||'last position'}`);add('Community star class',row.nearbyStar);add('Community source','EDSM; reports are incomplete');}
+ if(row.communityNearby){add('Nearby report',`${format(row.nearbyDistance)} ly from ${nearbyReport?.origin||'last position'}`);add('Community star class',row.nearbyStar);add('Community source',nearbyReport?.source||'Community sample');}
  if(row.community){add('Community preview',`${row.communitySource||'Community'} reported coordinates; no route plotted`);add('Community star class',row.communityStar);if(pos(data.position)&&row.p)add('Straight-line distance',format(Math.hypot(...row.p.map((v,i)=>v-data.position[i])))+' ly');}
  if(row.ports?.length){add('Reported ports',row.ports.length);add('Port stations',row.ports.slice(0,3).map(p=>p.station).join(' · '));add('Port source','Ardent community station reports');}
  if(selectedPort&&row.name===selectedPort.system){add('Selected port',selectedPort.station);add('Port type',selectedPort.type);add('Port arrival distance',n(selectedPort.arrivalLs)?format(selectedPort.arrivalLs)+' ls':null);add('Reported pad size',['','Small','Medium','Large'][selectedPort.pad]||null);if(selectedPort.updatedAt)add('Community report',new Date(selectedPort.updatedAt).toLocaleDateString());}
@@ -114,7 +114,7 @@ function renderList(){
   const out=document.createDocumentFragment();
   for(const row of rows.slice(0,200)){
    const b=set('button');b.type='button';b.dataset.system=row.key;
-   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):mode==='nearby'?`${format(row.nearbyDistance)} ly · ${row.nearbyStar||'star class unreported'}${row.scoopable?' · scoopable reported':''}`:(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
+   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):mode==='nearby'?`${format(row.nearbyDistance)} ly · ${row.current?'journal position':row.nearbyStar||'sampled position'}${row.scoopable?' · scoopable reported':''}`:(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
    const meta=set('span',extra);meta.className='metric';b.append(set('strong',row.name),meta);b.setAttribute('aria-current',String(row.key===selected));b.addEventListener('click',()=>choose(model.find(x=>x.key===b.dataset.system),true));out.append(b);
   }
   el('rows').dataset.key=styleKey;el('rows').replaceChildren(out);
@@ -175,8 +175,8 @@ function draw(){
  for(let y=offset(oy,spacing);y<h;y+=spacing){ctx.moveTo(0,y);ctx.lineTo(w,y);}
  ctx.strokeStyle='#6c9ab019';ctx.lineWidth=1;ctx.stroke();
  ctx.strokeStyle='#91c4d12a';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
- if(visibleLayer('layerHistory')){ctx.shadowColor='#bdacffaa';ctx.shadowBlur=15;vecPath(segments.history,'#aa92ebaa',[]);ctx.shadowBlur=0;vecPath(segments.history,'#d0bdff',[]);}
- if(visibleLayer('layerRoute')){ctx.shadowColor='#69f5edaa';ctx.shadowBlur=18;vecPath(segments.route,'#57deda88',[]);ctx.shadowBlur=0;vecPath(segments.route,'#a0fff4',[]);}
+ if(mode!=='nearby'&&visibleLayer('layerHistory')){ctx.shadowColor='#bdacffaa';ctx.shadowBlur=15;vecPath(segments.history,'#aa92ebaa',[]);ctx.shadowBlur=0;vecPath(segments.history,'#d0bdff',[]);}
+ if(mode!=='nearby'&&visibleLayer('layerRoute')){ctx.shadowColor='#69f5edaa';ctx.shadowBlur=18;vecPath(segments.route,'#57deda88',[]);ctx.shadowBlur=0;vecPath(segments.route,'#a0fff4',[]);}
  const target=model.find(x=>x.key===selected);
  const readoutLeft=Boolean(target?.p&&screen(target.p)[0]>w*.58);
  el('plot-readout').classList.toggle('on-left',readoutLeft);
@@ -247,13 +247,13 @@ async function loadNearby(){
  if(nearbyBusy)return;
  nearbyBusy=true;el('nearby-load').disabled=true;put('nearby-status','Loading bounded EDSM neighborhood…');
  try{
-  const radius=Number(el('nearby-radius').value),response=await fetch(`${remotePath('neighborhood')}?radius=${radius}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
+  const radius=Number(el('nearby-radius').value),response=await fetch(`${remotePath('neighborhood')}?radius=${radius}`,{cache:'no-store',signal:AbortSignal.timeout(16000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Community map unavailable');
   if(!pos(result.center)||result.center.join(',')!==origin.join(','))throw Error('Journal position changed during lookup');
   nearby=list(result.systems).filter(x=>pos(x.position));nearbyOrigin=origin.join(',');nearbyReport={...result,origin:data.system||'last position'};
   userMode=true;mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
   put('modeLabel',labels.nearby);el('rows').dataset.key='';fitPending=true;update(data);
-  put('nearby-status',`${result.plotted} EDSM-reported systems within ${radius} ly of ${data.loaded?'current':'last recorded'} ${data.system||'position'}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}. Reported stars are incomplete; absence does not establish first discovery.`);
+  put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${data.loaded?'current':'last recorded'} ${data.system||'position'}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} Absence does not establish first discovery.`);
  }catch(error){put('nearby-status',`Nearby reports unavailable: ${error.message}. Your journal map remains usable.`)}
  finally{nearbyBusy=false;el('nearby-load').disabled=false;}
 }
