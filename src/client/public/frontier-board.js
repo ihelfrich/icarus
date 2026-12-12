@@ -23,7 +23,7 @@
     if (distance(currentPosition(), row) > 250) setScope('all')
     selectedScout = row.name; selected = null; hover = null
     $('system-query').value = row.name
-    $('watch-status').textContent = `${row.name} · ${scoutDetail(row)}. Enter this name in Elite’s Galaxy Map to plot and verify a real route.`
+    $('watch-status').textContent = `${row.name} · ${scoutDetail(row)}. ${row.source || 'Community'} position; discovery status unknown. Copy the name and plot a real route in Elite.`
     for (const button of $('watch-results').querySelectorAll('.watch-row')) button.setAttribute('aria-current', String(button.dataset.name === row.name))
     draw()
   }
@@ -53,7 +53,10 @@
     }
     ctx.strokeStyle = '#8bb8c416'; ctx.lineWidth = 1
     for (let i = 1; i < 8; i++) { const x = width * i / 8, y = height * i / 8; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke() }
-    const rows = (explorer?.systems || []).filter(position).slice().reverse()
+    const allRows = (explorer?.systems || []).filter(position).slice().reverse()
+    const origin = currentPosition()
+    const localRows = scope === 'local' && origin ? allRows.filter(row => (distance(origin, row) ?? Infinity) <= 250 || row.name === explorer.current) : allRows
+    const rows = localRows.length ? localRows : allRows.slice(-1)
     if (!rows.length) {
       $('frontier-caption').textContent = 'No recorded coordinates yet. Enter Elite and jump to a system.'
       points = []; mapPoints = []; return
@@ -64,12 +67,12 @@
     const midX = (Math.min(...xs) + Math.max(...xs)) / 2, midZ = (Math.min(...zs) + Math.max(...zs)) / 2
     const spanX = Math.max(1, Math.max(...xs) - Math.min(...xs)), spanZ = Math.max(1, Math.max(...zs) - Math.min(...zs))
     const scale = Math.min((width - 100) / spanX, (height - 92) / spanZ)
-    points = rows.map(row => ({row, x: width / 2 + (row.position[0] - midX) * scale, y: height / 2 - (row.position[2] - midZ) * scale}))
+    points = rows.map(row => ({row, order: allRows.indexOf(row), x: width / 2 + (row.position[0] - midX) * scale, y: height / 2 - (row.position[2] - midZ) * scale}))
     const scoutPoints = reported.map(row => ({row, scout: true, x: width / 2 + (row.position[0] - midX) * scale, y: height / 2 - (row.position[2] - midZ) * scale}))
     mapPoints = [...points, ...scoutPoints]
     const here = points.find(point => point.row.name === explorer.current) || points.at(-1)
     for (const radius of [55, 108, 170, 238]) { ctx.beginPath(); ctx.arc(here.x, here.y, radius, 0, Math.PI * 2); ctx.strokeStyle = '#9ed8dc14'; ctx.stroke() }
-    ctx.beginPath(); points.forEach((point, i) => i ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y))
+    ctx.beginPath(); points.forEach((point, i) => i && point.order === points[i - 1].order + 1 ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y))
     ctx.strokeStyle = '#947dd560'; ctx.lineWidth = 5; ctx.shadowColor = '#b79bff'; ctx.shadowBlur = 17; ctx.stroke(); ctx.shadowBlur = 0
     ctx.strokeStyle = '#c3affc'; ctx.lineWidth = 1.5; ctx.stroke()
     if (scoutPoints.length) {
@@ -96,7 +99,7 @@
     ctx.font = '600 11px ui-monospace, monospace'; ctx.lineWidth = 3; ctx.strokeStyle = '#061827'; ctx.fillStyle = '#f1fbff'
     ctx.textAlign = labelX + ctx.measureText(text).width > width - 15 ? 'right' : 'left'
     ctx.strokeText(text, labelX, labelY); ctx.fillText(text, labelX, labelY)
-    $('frontier-caption').textContent = focus.scout ? `${focus.row.name} · EDSM report · ${scoutDetail(focus.row)}` : `${focus.row.name} · ${fmt(focus.row.scanned || 0)} scans${focus.row.candidates ? ` · ${fmt(focus.row.candidates)} unclaimed at scan` : ''}`
+    $('frontier-caption').textContent = focus.scout ? `${focus.row.name} · ${focus.row.source || 'Community'} report · ${scoutDetail(focus.row)}` : `${focus.row.name} · ${fmt(focus.row.scanned || 0)} scans${focus.row.candidates ? ` · ${fmt(focus.row.candidates)} unclaimed at scan` : ''}`
   }
   function nearest(event) {
     const bounds = canvas.getBoundingClientRect(), x = event.clientX - bounds.left, y = event.clientY - bounds.top
@@ -110,6 +113,46 @@
   new ResizeObserver(draw).observe(canvas)
   window.addEventListener('elite:explorer', event => { explorer = event.detail; $('watch-route').disabled = !(explorer.upcoming || []).length; draw() })
   $('watch-route').addEventListener('click', () => { const names = (explorer?.upcoming || []).map(row => row.name).filter(Boolean).slice(0, 12); if (names.length) { $('watch-names').value = names.join('\n'); $('watch-status').textContent = `${names.length} plotted system names loaded. Press Check to ask EDSM.` } })
+  async function copyName(name) {
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(name)
+      else { const field = document.createElement('textarea'); field.value = name; document.body.append(field); field.select(); const copied = document.execCommand('copy'); field.remove(); if (!copied) throw Error('Copy unavailable') }
+      $('watch-status').textContent = `Copied ${name}. Paste it into Elite’s Galaxy Map and plot the route there.`
+    } catch { $('watch-status').textContent = `Copy unavailable. Enter ${name} in Elite’s Galaxy Map.` }
+  }
+  $('watch-nearby').addEventListener('click', async () => {
+    if (checking || !explorer?.navigation?.position) { $('watch-status').textContent = 'A recorded galactic position is needed to find nearby reports.'; return }
+    const radius = $('nearby-radius').value
+    const originKey = explorer.navigation.position.join(',')
+    checking = true; $('watch-nearby').disabled = true; $('watch-status').textContent = `Loading community positions within ${radius} ly of the last recorded position…`
+    try {
+      const response = await fetch(`${touch ? '/api/neighborhood' : '/cockpit/neighborhood'}?radius=${radius}`, {cache: 'no-store', signal: AbortSignal.timeout(17000)})
+      const data = await response.json(); if (!response.ok) throw Error(data.error || 'Nearby lookup unavailable')
+      if (explorer?.navigation?.position?.join(',') !== originKey) { $('watch-status').textContent = 'Your recorded position changed during the lookup. Load nearby stars again for the new system.'; return }
+      const visited = new Set((explorer.systems || []).map(row => row.name.toLowerCase()))
+      const leads = data.systems.filter(row => position(row) && !visited.has(row.name.toLowerCase())).slice(0, 60)
+      scouts = leads.map(row => ({...row, source: data.source}))
+      selectedScout = null; draw()
+      const box = $('watch-results'); box.replaceChildren()
+      for (const row of leads) {
+        const entry = document.createElement('div'); entry.className = 'watch-entry'
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'watch-row'; button.dataset.name = row.name
+        const info = document.createElement('span'), name = document.createElement('strong'), note = document.createElement('small'), state = document.createElement('span')
+        name.textContent = row.name
+        note.textContent = `${fmt(row.distance)} ly direct · ${row.star || 'star class unreported'}${row.scoopable === true ? ' · scoopable reported' : ''}`
+        state.className = 'watch-state'; state.textContent = 'NOT IN JOURNAL'
+        info.append(name, note); button.append(info, state)
+        button.addEventListener('click', () => selectScout({...row, source: data.source}))
+        const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'watch-copy'; copy.textContent = 'COPY'; copy.setAttribute('aria-label', `Copy ${row.name} for Elite Galaxy Map`); copy.addEventListener('click', () => copyName(row.name))
+        entry.append(button, copy); box.append(entry)
+      }
+      const sample = data.sampled ? `${data.successfulProbes}/${data.probes} nearest-system probes succeeded; this is a sparse sample.` : data.truncated ? 'Community list capped at 240 positions.' : 'Community coverage is incomplete.'
+      const observedAt = Date.parse(explorer.navigation.positionObservedAt || '')
+      const observed = Number.isFinite(observedAt) ? ` Journal position recorded ${new Date(observedAt).toLocaleString()}.` : ''
+      $('watch-status').textContent = `${leads.length} nearby positions absent from the available journal within ${radius} ly · ${data.source} · ${sample}${leads.length === 60 ? ' Showing nearest 60 unmatched reports.' : ''}${observed} Checked ${new Date(data.checkedAt).toLocaleTimeString()}. These are leads, not undiscovered systems; plot and verify in Elite.`
+    } catch (error) { $('watch-status').textContent = `Nearby scout unavailable: ${error.message}. No discovery status inferred.` }
+    finally { checking = false; $('watch-nearby').disabled = false }
+  })
   $('watch-check').addEventListener('click', async () => {
     if (checking) return
     const names = [...new Set($('watch-names').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean))]
@@ -120,7 +163,7 @@
       const response = await fetch(`${touch ? '/api/edsm-route' : '/cockpit/edsm-route'}?${params}`, {cache: 'no-store', signal: AbortSignal.timeout(12000)})
       const data = await response.json(); if (!response.ok) throw Error(data.error || 'Community lookup unavailable')
       const box = $('watch-results'); box.replaceChildren()
-      scouts = data.systems.filter(row => row.reported && row.coordinates && [row.coordinates.x, row.coordinates.y, row.coordinates.z].every(Number.isFinite)).map(row => ({...row, position: [row.coordinates.x, row.coordinates.y, row.coordinates.z]}))
+      scouts = data.systems.filter(row => row.reported && row.coordinates && [row.coordinates.x, row.coordinates.y, row.coordinates.z].every(Number.isFinite)).map(row => ({...row, source: 'EDSM', position: [row.coordinates.x, row.coordinates.y, row.coordinates.z]}))
       selectedScout = null; draw()
       for (const row of data.systems) {
         const button = document.createElement('button'); button.type = 'button'; button.className = `watch-row${row.reported ? '' : ' unreported'}`
