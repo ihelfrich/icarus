@@ -59,6 +59,7 @@ function merge(d){
 }
 function choose(row,center=false){
  selected=row?.key??null;
+ put('readout-action-status','');
  if(center&&row?.p){
   if(plane==='3d'){const [x,y]=project3(row.p);view.cx=x;view.cy=y;}
   else{const [a,b]=planes[plane];view.cx=row.p[a];view.cy=row.p[b];}
@@ -70,6 +71,8 @@ function choose(row,center=false){
 }
 function renderReadout(){
  const row=model.find(x=>x.key===selected),browsing=mode==='nearby'&&manualOrigin,origin=browsing?manualOrigin.position:pos(data.position),range=browsing?null:data.routeProfile?.maxJumpRange;
+ el('readout-copy').disabled=!row;
+ el('readout-ship').disabled=!model.some(x=>x.current&&x.p);
  if(!row){put('readout-kicker','NO SELECTION');put('readout-system','Select a recorded star');put('readout-distance','—');put('readout-range','—');put('readout-note','Select a point or use the system list.');return;}
  put('readout-system',row.name);
  if(browsing&&row.manualOrigin){put('readout-kicker','BROWSE ORIGIN · EDSM');put('readout-distance','ORIGIN');put('readout-range','COMMUNITY POSITION');put('readout-note','A researched sector, not your ship position.');return;}
@@ -335,6 +338,14 @@ async function copySystemName(name){
   return true;
  }catch{return false;}
 }
+el('readout-copy').addEventListener('click',async()=>{
+ const row=model.find(x=>x.key===selected);if(!row)return;
+ const copied=await copySystemName(row.name);
+ put('readout-action-status',copied?`Copied ${row.name}. Paste into Elite’s Galaxy Map and select Plot Route.`:`Copy unavailable. Enter ${row.name} in Elite’s Galaxy Map.`);
+});
+el('readout-ship').addEventListener('click',()=>{
+ const ship=model.find(x=>x.current&&x.p);if(ship)choose(ship,true);
+});
 function selectPort(port,row){
  selectedPort=port;setScout(port.system,port.coordinates,'Ardent');
  put('scout-result',`${port.station} selected. Copy ${port.system}, then paste and plot it in Elite’s Galaxy Map.`);
