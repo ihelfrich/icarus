@@ -4,4 +4,6 @@ This repository contains the custom Elite Cockpit code installed on Dr. Helfrich
 
 Keep `src/client/public/` as the source for custom static panels. Copy or rebuild those assets into `build/client/` before running the installed app. The iPad gateway is read-only, bound to the current LAN IPv4 address on demand, and requires a short-lived pairing link from the native app. The main service stays on loopback.
 
+The Elite Cockpit menu's **Reload Data Service** action restarts only the local journal/API service, waits for its health endpoint, then reloads the Mac panels. It keeps the iPad gateway process and its existing pairing session running. Use **Reload Current Panel** for a static page refresh that does not restart either service.
+
 The cockpit reads Elite journal and status exports, plus bounded community market and system reports. It does not hook the game process, change flight controls, or issue game commands. Route and fuel estimates, market prices, and tactical status are advisory; the game remains the authority for flight and trade decisions.

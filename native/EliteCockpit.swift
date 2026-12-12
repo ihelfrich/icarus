@@ -60,6 +60,8 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
     private var displayAssignments: [String: DisplayPanelAssignment] = [:]
     private var displayWindows: [String: DisplayPanelWindow] = [:]
     private var serviceReady = false
+    private var serviceRestarting = false
+    private var shuttingDown = false
     let panelNames = ["COMMAND", "JOURNEY", "EXPLORER", "OPERATIONS", "NAVIGATION", "SHIP SYSTEMS", "TRADE DESK", "CONTROLS"]
     let displayPreference = "EliteCockpit.preferredDisplay"
     let home = FileManager.default.homeDirectoryForCurrentUser
@@ -68,6 +70,8 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         let menu = NSMenu(); let appMenu = NSMenu(); let item = NSMenuItem(); item.submenu = appMenu; menu.addItem(item)
         let reloadItem = appMenu.addItem(withTitle: "Reload Current Panel", action: #selector(reloadPage), keyEquivalent: "r")
         reloadItem.target = self
+        let serviceItem = appMenu.addItem(withTitle: "Reload Data Service", action: #selector(restartDataService), keyEquivalent: "")
+        serviceItem.target = self
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit Elite Cockpit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         displayMenu = NSMenu(title: "Display")
@@ -90,14 +94,7 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         rebuildDisplayMenu()
         rebuildTouchMenu()
         NotificationCenter.default.addObserver(self, selector: #selector(displayChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        let support = home.appendingPathComponent("Library/Application Support/Elite Cockpit")
-        let p = Process(); p.executableURL = home.appendingPathComponent(".local/share/fnm/node-versions/v24.20.0/installation/bin/node")
-        p.currentDirectoryURL = support.appendingPathComponent("icarus")
-        p.arguments = ["src/service/main.js", "--port", "3300", "--save-game-dir", home.appendingPathComponent("Library/Application Support/Highball/bottles/play/drive_c/users/ian/Saved Games/Frontier Developments/Elite Dangerous").path]
-        let log = support.appendingPathComponent("service.log")
-        FileManager.default.createFile(atPath: log.path, contents: nil)
-        logHandle = try? FileHandle(forWritingTo: log); p.standardOutput = logHandle; p.standardError = logHandle
-        do { try p.run(); service = p } catch { NSLog("Companion service failed: %@", error.localizedDescription) }
+        startDataService()
         let screen = preferredScreen()
         let frame = screen.visibleFrame.insetBy(dx: 12, dy: 12)
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -160,6 +157,65 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
         rebuildDisplayMenu()
         waitForService(attempt: 0)
+    }
+    private func startDataService() {
+        let support = home.appendingPathComponent("Library/Application Support/Elite Cockpit")
+        let process = Process()
+        process.executableURL = home.appendingPathComponent(".local/share/fnm/node-versions/v24.20.0/installation/bin/node")
+        process.currentDirectoryURL = support.appendingPathComponent("icarus")
+        process.arguments = ["src/service/main.js", "--port", "3300", "--save-game-dir", home.appendingPathComponent("Library/Application Support/Highball/bottles/play/drive_c/users/ian/Saved Games/Frontier Developments/Elite Dangerous").path]
+        let log = support.appendingPathComponent("service.log")
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        if let handle = try? FileHandle(forWritingTo: log) {
+            _ = try? handle.seekToEnd()
+            logHandle = handle
+        }
+        process.standardOutput = logHandle
+        process.standardError = logHandle
+        do { try process.run(); service = process }
+        catch { service = nil; NSLog("Companion service failed: %@", error.localizedDescription) }
+    }
+    @objc private func restartDataService() {
+        guard serviceReady && !serviceRestarting && !shuttingDown else { return }
+        serviceRestarting = true
+        serviceReady = false
+        if let running = service, running.isRunning {
+            running.terminationHandler = { [weak self] _ in
+                DispatchQueue.main.async { self?.finishDataServiceRestart() }
+            }
+            running.terminate()
+        } else {
+            finishDataServiceRestart()
+        }
+    }
+    private func finishDataServiceRestart() {
+        guard !shuttingDown else { return }
+        service = nil
+        try? logHandle?.close(); logHandle = nil
+        startDataService()
+        waitForServiceReload(attempt: 0)
+    }
+    private func waitForServiceReload(attempt: Int) {
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:3300/cockpit/state")!) { _, response, _ in
+            DispatchQueue.main.async {
+                guard !self.shuttingDown else { return }
+                if (response as? HTTPURLResponse)?.statusCode == 200 {
+                    self.serviceReady = true
+                    self.serviceRestarting = false
+                    for view in self.views.values { view.reload() }
+                    for panel in self.displayWindows.values { panel.reloadPage() }
+                    self.reconcileDisplayWindows()
+                } else if attempt < 20 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.waitForServiceReload(attempt: attempt + 1) }
+                } else {
+                    self.serviceRestarting = false
+                    let alert = NSAlert()
+                    alert.messageText = "Cockpit data service could not reload"
+                    alert.informativeText = "The iPad panel is still paired. Quit and reopen Elite Cockpit to retry; details are in service.log."
+                    alert.runModal()
+                }
+            }
+        }.resume()
     }
     func screenMatchesPreference(_ screen: NSScreen, _ preference: String) -> Bool {
         let name = screen.localizedName
@@ -548,7 +604,7 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
             detached.reloadPage()
         } else { web?.reload() }
     }
-    func applicationWillTerminate(_ notification: Notification) { stopTouch(); if service?.isRunning == true { service?.terminate() }; try? logHandle?.close() }
+    func applicationWillTerminate(_ notification: Notification) { shuttingDown = true; stopTouch(); if service?.isRunning == true { service?.terminate() }; try? logHandle?.close() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 let app = NSApplication.shared
