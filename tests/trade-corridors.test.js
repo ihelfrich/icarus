@@ -57,3 +57,25 @@ test('return lens searches all candidate pairs before the display cap', () => {
   assert.equal(ranked.pairs[0].seller.system, 'Cheap')
   assert.equal(ranked.pairs.length, 30)
 })
+
+test('cargo coverage filter removes thin high-return quotes before ranking', () => {
+  const buyer = offer('Buyer', 'Port', 150, 100, [10, 0, 0])
+  const sellers = [offer('Cheap', 'One-ton dock', 10, 1, [0, 0, 0]), offer('Bulk', 'Stocked dock', 100, 10, [1, 0, 0])]
+  const all = rankTradeCorridors([buyer], sellers, 10, 2, 'return')
+  const full = rankTradeCorridors([buyer], sellers, 10, 2, 'return', 100)
+  assert.equal(all.pairs[0].seller.system, 'Cheap')
+  assert.equal(full.pairs[0].seller.system, 'Bulk')
+  assert.equal(full.candidatePairs, 1)
+  assert.equal(full.pairs[0].fillPct, 100)
+  assert.equal(full.pairs[0].limitingSide, 'planned cargo')
+})
+
+test('partial cargo coverage shows whether stock or demand binds', () => {
+  const seller = offer('Source', 'Dock', 100, 6, [0, 0, 0])
+  const buyer = offer('Buyer', 'Port', 150, 8, [2, 0, 0])
+  const half = rankTradeCorridors([buyer], [seller], 10, 2, 'gross', 50)
+  assert.equal(half.candidatePairs, 1)
+  assert.deepEqual([half.pairs[0].tonnes, half.pairs[0].fillPct, half.pairs[0].limitingSide], [6, 60, 'seller stock'])
+  assert.equal(rankTradeCorridors([buyer], [seller], 10, 2, 'gross', 100).candidatePairs, 0)
+  assert.throws(() => rankTradeCorridors([buyer], [seller], 10, 2, 'gross', 75), /cargo coverage/)
+})
