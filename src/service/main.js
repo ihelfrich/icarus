@@ -153,6 +153,14 @@ if (DEVELOPMENT) {
     } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Ship readout unavailable'})) }
   }
   const edsmLookup = require('./edsm').createLookup()
+  const nearestPortLookup = require('./nearest-port').createLookup()
+  const nearestPortHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/nearest-port') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; const current = journeyReader(); if (!current.loaded || !current.system) throw Object.assign(new Error('No active system position'), {status:409}); res.end(JSON.stringify(await nearestPortLookup({system:current.system,service:q.get('service')||'refuel',pad:Number(q.get('pad')||2)}))) }
+    catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Port search unavailable'})) }
+  }
   const edsmHandler = async (req, res, next) => {
     if (req.url.split('?')[0] !== '/cockpit/edsm') return next()
     if (req.method !== 'GET') { res.writeHead(405); return res.end() }
@@ -168,7 +176,7 @@ if (DEVELOPMENT) {
     try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; res.end(JSON.stringify(await tradeLookup(Object.fromEntries(q)))) }
     catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Trade scout unavailable'})) }
   }
-  const webServer = connect().use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const webServer = connect().use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(nearestPortHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

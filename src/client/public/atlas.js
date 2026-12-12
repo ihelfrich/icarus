@@ -3,7 +3,7 @@
 const el=id=>document.getElementById(id), canvas=el('map'), ctx=canvas.getContext('2d');
 const planes={xz:[0,2,'X/Z • GALACTIC PLANE'],xy:[0,1,'X/Y • VERTICAL PROFILE'],yz:[1,2,'Y/Z • SIDE PROFILE']};
 const labels={route:'FLIGHT PLAN',history:'FLIGHT RECORD',explore:'EXPLORATION SURVEY'};
-const C={route:'#6eeee9',history:'#c6abff',fuel:'#acd992',survey:'#ffbe76',current:'#ffffff'};
+const C={route:'#6eeee9',history:'#c6abff',fuel:'#acd992',survey:'#ffbe76',current:'#ffffff',community:'#ffdf8d'};
 const n=(v)=>typeof v==='number'&&Number.isFinite(v);
 const pos=p=>Array.isArray(p)&&p.length===3&&p.every(n)?p:null;
 const list=v=>Array.isArray(v)?v:[];
@@ -11,6 +11,7 @@ const format=v=>n(v)?Intl.NumberFormat(undefined,{maximumFractionDigits:1}).form
 const put=(id,s)=>{if(el(id).textContent!==String(s))el(id).textContent=s};
 const set=(tag,s)=>{const e=document.createElement(tag);if(s!==undefined)e.textContent=s;return e};
 let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', plane='xz', selected=null, w=0, h=0;
+let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false;
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -35,6 +36,7 @@ function merge(d){
   routes.push(a&&pos(it.position)?{key:a.key,p:it.position}:null);
  }
  const current=add(d.system,d.position,{current:true});
+ if(scout?.coordinates){const a=add(scout.name,null,{community:true,communitySource:scout.source,communityStar:scout.primaryStar?.type||null});if(a&&!a.p)a.p=pos(scout.coordinates);}
  if(routes.length&&current?.p)routes.unshift({key:current.key,p:current.p});
  return {model:[...systems.values()],segments:{route:routes,history}};
 }
@@ -47,12 +49,14 @@ function choose(row,center=false){
 function renderDetails(){
  const details=el('details');const row=model.find(x=>x.key===selected);
  if(!row){details.replaceChildren(set('p','Select a system to inspect its recorded coordinates and survey details.'));return;}
- const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEY RECORD':'JOURNAL RECORD');top.className='eyebrow';
+ const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.survey?'SURVEY RECORD':'JOURNAL RECORD');top.className='eyebrow';
  const info=set('dl');const add=(k,v)=>{if(v!==null&&v!==undefined&&v!==''){info.append(set('dt',k),set('dd',v));}};
  add('Coordinates',row.p?.map(format).join(' / ')); add('Star class',row.star);add('Scoopable',row.scoopable===true?'Yes':row.scoopable===false?'No':null);
  add('Jump length',n(row.leg)?format(row.leg)+' ly':null);add('Recorded visits',row.visits||null);
  if(row.arrived){const t=new Date(row.arrived);if(!Number.isNaN(t.valueOf()))add('Last arrival',t.toLocaleString());}
  add('Bodies scanned',row.survey?.scanned);add('Bodies mapped',row.survey?.mapped);add('Confirmed at sale',row.survey?.confirmed);
+ if(row.community){add('Community preview',`${row.communitySource||'Community'} reported coordinates; no route plotted`);add('Community star class',row.communityStar);if(pos(data.position)&&row.p)add('Straight-line distance',format(Math.hypot(...row.p.map((v,i)=>v-data.position[i])))+' ly');}
+ if(selectedPort&&row.name===selectedPort.system){add('Selected port',selectedPort.station);add('Port type',selectedPort.type);add('Port arrival distance',n(selectedPort.arrivalLs)?format(selectedPort.arrivalLs)+' ls':null);add('Reported pad size',['','Small','Medium','Large'][selectedPort.pad]||null);if(selectedPort.updatedAt)add('Community report',new Date(selectedPort.updatedAt).toLocaleDateString());}
  const children=[top,set('h3',row.name),info];
  const highlights=list(row.survey?.highlights);
  if(highlights.length){const highlight=highlights.slice(0,5).map(x=>x.name+(x.terraformable?' (terraformable)':'')).join(' • ');children.push(set('p',highlight));}
@@ -60,7 +64,7 @@ function renderDetails(){
  details.replaceChildren(...children);
 }
 function filterRows(){
- let sorted=model.filter(x=>mode==='route'?(x.current||n(x.jump)):mode==='history'?x.completed:!!x.survey);
+ let sorted=model.filter(x=>mode==='route'?(x.current||n(x.jump)||x.community):mode==='history'?x.completed:!!x.survey);
  const query=el('search').value.trim().toLocaleLowerCase();if(query)sorted=sorted.filter(x=>x.key.includes(query));
  sorted.sort((a,b)=>mode==='route'?(a.current?-1:b.current?1:(a.jump??Infinity)-(b.jump??Infinity)):String(b.arrived??'').localeCompare(String(a.arrived??'')));
  return sorted;
@@ -68,12 +72,12 @@ function filterRows(){
 function renderList(){
  const rows=filterRows();
  put('listSummary',rows.length?String(rows.length)+' systems'+(rows.length>200?' • showing first 200':''):'No systems in this view');
- const styleKey=JSON.stringify(rows.slice(0,200).map(r=>[r.key,r.current,r.jump,r.scoopable,r.survey?.scanned,r.visits,r.distance,r.leg]));
+ const styleKey=JSON.stringify(rows.slice(0,200).map(r=>[r.key,r.current,r.jump,r.community,r.scoopable,r.survey?.scanned,r.visits,r.distance,r.leg]));
  if(el('rows').dataset.key!==styleKey){
   const out=document.createDocumentFragment();
   for(const row of rows.slice(0,200)){
    const b=set('button');b.type='button';b.dataset.system=row.key;
-   const extra=mode==='route'?(row.current?'Last known position':'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':'')):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
+   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
    const meta=set('span',extra);meta.className='metric';b.append(set('strong',row.name),meta);b.setAttribute('aria-current',String(row.key===selected));b.addEventListener('click',()=>choose(model.find(x=>x.key===b.dataset.system),true));out.append(b);
   }
   el('rows').dataset.key=styleKey;el('rows').replaceChildren(out);
@@ -81,7 +85,7 @@ function renderList(){
  renderDetails();
 }
 function fit(){
- const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)):mode==='history'?(x.current||x.completed):!!x.survey));
+ const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)||x.community):mode==='history'?(x.current||x.completed):!!x.survey));
  const pool=(pts.length?pts:visible.filter(x=>x.p));
  if(!pool.length){view={cx:0,cy:0,s:1};return;}
  const [a,b]=planes[plane],xs=pool.map(x=>x.p[a]),ys=pool.map(x=>x.p[b]);
@@ -103,7 +107,7 @@ function vecPath(arr,color,dash){
 }
 function filterVisible(){
  const routing=visibleLayer('layerRoute'), past=visibleLayer('layerHistory'), survey=visibleLayer('layerSurvey');
- visible=model.filter(r=>r.current||(routing&&n(r.jump))||(past&&r.completed)||(survey&&r.survey));
+ visible=model.filter(r=>r.current||r.community||(routing&&n(r.jump))||(past&&r.completed)||(survey&&r.survey));
 }
 function draw(){
  if(!w||!h||!ctx)return;
@@ -122,12 +126,13 @@ function draw(){
  ctx.strokeStyle='#93b6d138';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
  if(visibleLayer('layerHistory'))vecPath(segments.history,'#b69be49a',[2,6]);
  if(visibleLayer('layerRoute'))vecPath(segments.route,'#57dedc',[]);
+ if(scout?.coordinates&&pos(data.position)){const a=screen(data.position),b=screen(scout.coordinates);ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='#ffdf8d99';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);}
  const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
  points.sort((a,b)=>byPriority(a.row)-byPriority(b.row));
  for(const o of points){
   const {row,x,y}=o;const radi=row.current?6:row.key===selected?5:n(row.jump)?4:3;
-  const color=row.current?C.current:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
+  const color=row.current?C.current:row.community?C.community:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
   if(row.key===selected||row.current){ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();}
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();
  }
@@ -151,6 +156,47 @@ function update(d){
  put('system',d.system||'—');put('destination',d.destination||'—');put('jumps',format(d.remainingJumps));put('distance',n(d.remainingDistance)?format(d.remainingDistance)+' ly':'—');
  renderList();drawSoon();
 }
+const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
+function setScout(name,coordinates,source,primaryStar=null){
+ scout={name,coordinates:pos(coordinates),source,primaryStar};selected=name.toLocaleLowerCase();fitPending=true;
+ el('scout-name').value=name;el('scout-copy').disabled=false;el('scout-clear').disabled=false;
+ update(data);
+}
+async function locateSystem(){
+ const name=el('scout-name').value.trim();if(!name){put('scout-result','Enter a system name first.');return}
+ if(scoutBusy)return;scoutBusy=true;el('scout-check').disabled=true;put('scout-result',`Checking EDSM for ${name}…`);
+ try{
+  const r=await fetch(`${remotePath('edsm')}?name=${encodeURIComponent(name)}`,{cache:'no-store',signal:AbortSignal.timeout(7500)});
+  const x=await r.json();if(!r.ok)throw Error(x.error||'Lookup unavailable');
+  if(!x.known||!x.coordinates){put('scout-result',`${name} has no reported coordinates in EDSM. This does not mean it is undiscovered.`);return}
+  setScout(x.name,[x.coordinates.x,x.coordinates.y,x.coordinates.z],'EDSM',x.primaryStar);
+  put('scout-result',`EDSM position placed on map${pos(data.position)?` · ${format(Math.hypot(x.coordinates.x-data.position[0],x.coordinates.y-data.position[1],x.coordinates.z-data.position[2]))} ly straight line`:''}. Plot and verify the route in Elite.`);
+ }catch(e){put('scout-result',`EDSM lookup unavailable: ${e.message}. No marker added.`)}
+ finally{scoutBusy=false;el('scout-check').disabled=false}
+}
+async function findPorts(){
+ if(portBusy)return;portBusy=true;el('port-find').disabled=true;put('port-status','Searching community station reports…');
+ try{
+  const q=new URLSearchParams({service:el('port-service').value,pad:el('port-pad').value});
+  const r=await fetch(`${remotePath('nearest-port')}?${q}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
+  const x=await r.json();if(!r.ok)throw Error(x.error||'Search unavailable');
+  ports=x.ports||[];el('port-results').replaceChildren();
+  if(!ports.length){put('port-status','No matching reported dockable port in the source’s nearest results. Widen your criteria or use Elite’s Galaxy Map.');return}
+  put('port-status',`${ports.length} reported ports from ${x.system}. Distances are straight-line; station records may be old.`);
+  for(const port of ports.slice(0,12)){
+   const b=set('button');b.type='button';b.append(set('strong',port.station),set('small',`${port.system} · ${format(port.distanceLy)} ly · ${port.type} · ${port.arrivalLs==null?'arrival unknown':format(port.arrivalLs)+' ls arrival'} · ${port.updatedAt?new Date(port.updatedAt).toLocaleDateString():'report date unknown'}`));
+   b.setAttribute('aria-current',String(selectedPort?.station===port.station&&selectedPort?.system===port.system));
+   b.addEventListener('click',()=>{selectedPort=port;setScout(port.system,port.coordinates,'Ardent');put('scout-result',`${port.station} selected. Copy ${port.system}, then paste and plot it in Elite’s Galaxy Map.`);for(const row of el('port-results').children)row.setAttribute('aria-current',String(row===b));});
+   el('port-results').append(b)
+  }
+ }catch(e){put('port-status',`Port search unavailable: ${e.message}`)}
+ finally{portBusy=false;el('port-find').disabled=false}
+}
+el('port-find').addEventListener('click',findPorts);
+el('scout-check').addEventListener('click',locateSystem);
+el('scout-name').addEventListener('keydown',e=>{if(e.key==='Enter')locateSystem()});
+el('scout-clear').addEventListener('click',()=>{scout=null;selectedPort=null;selected=null;el('scout-copy').disabled=true;el('scout-clear').disabled=true;put('scout-result','Community marker cleared.');fitPending=true;update(data)});
+el('scout-copy').addEventListener('click',async()=>{if(!scout)return;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(scout.name);else{const field=document.createElement('textarea');field.value=scout.name;document.body.append(field);field.select();if(!document.execCommand('copy'))throw Error('copy');field.remove()}put('scout-result',`Copied ${scout.name}. Open Elite’s Galaxy Map, paste the system name, and select Plot Route.`)}catch{put('scout-result',`Copy unavailable. Use this system name in Elite’s Galaxy Map: ${scout.name}`)}});
 async function poll(){
  try {
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});

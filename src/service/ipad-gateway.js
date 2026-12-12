@@ -20,7 +20,9 @@ const routes = new Map([
   ['/api/market', '/cockpit/market'],
   ['/api/ship', '/cockpit/ship'],
   ['/api/economy', '/cockpit/economy'],
-  ['/api/controls', '/cockpit/controls']
+  ['/api/controls', '/cockpit/controls'],
+  ['/api/edsm', '/cockpit/edsm'],
+  ['/api/nearest-port', '/cockpit/nearest-port']
 ])
 const files = new Map([
   ['/', ['touch.html', 'text/html; charset=utf-8']],
@@ -78,7 +80,9 @@ async function serve(req, res, token) {
   }
   if (routes.has(pathname)) {
     try {
-      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}`, {signal:AbortSignal.timeout(3000), headers:{Accept:'application/json'}})
+      const params = new URL(req.url, `http://${expectedHost}`).searchParams
+      const query = pathname === '/api/edsm' ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : ''
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/nearest-port'].includes(pathname) ? 10000 : 3000), headers:{Accept:'application/json'}})
       if (!response.ok) throw Error('upstream')
       const length = Number(response.headers.get('content-length'))
       if (length > 2_000_000) throw Error('large')

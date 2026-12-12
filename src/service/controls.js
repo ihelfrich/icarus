@@ -39,6 +39,10 @@ function action(root, name, label) {
   return {id:name,label,bindings:[binding(element?.Primary?.[0]),binding(element?.Secondary?.[0])].filter(Boolean)}
 }
 
+function humanize(name) {
+  return name.replace(/([a-z\d])([A-Z])/g,'$1 $2').replace(/([A-Z])([A-Z][a-z])/g,'$1 $2').replace(/\b(Fsd|Srv|Ui|Hud)\b/gi,word=>word.toUpperCase())
+}
+
 function derive(parsed, modifiedAt) {
   const root = parsed?.Root
   if (!root?.$ || root.$.PresetName !== 'EliteCockpit') throw Error('Unexpected control preset')
@@ -51,6 +55,8 @@ function derive(parsed, modifiedAt) {
       return row
     })
   }))
+  const allActions=Object.entries(root).filter(([,value])=>Array.isArray(value)&&value[0]&&('Primary' in value[0]||'Secondary' in value[0])).map(([id])=>action(root,id,humanize(id))).sort((a,b)=>Number(!!b.bindings.length)-Number(!!a.bindings.length)||a.label.localeCompare(b.label))
+  categories.push({id:'all',title:'All actions',hint:`${allActions.length} actions in the installed preset, including unbound controls`,actions:allActions})
   const customShortcuts = expected.map(([id,key]) => {
     const row = actions.get(id)
     const installed = !!row?.bindings.some(b => b.device === 'Keyboard' && b.key === key && b.modifiers.includes('Key_LeftControl') && b.modifiers.includes('Key_LeftAlt'))
@@ -65,6 +71,7 @@ function derive(parsed, modifiedAt) {
     note:'This file is installed. Elite does not export the active control preset here; select EliteCockpit in the in-game Controls menu and test it before flight.',
     flight:{mouseX:root.MouseXMode?.[0]?.$.Value || null,mouseY:root.MouseYMode?.[0]?.$.Value || null},
     customShortcuts,
+    actionCount:allActions.length,
     categories
   }
 }

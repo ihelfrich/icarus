@@ -20,9 +20,15 @@
     for (const button of $('groups').querySelectorAll('button')) button.setAttribute('aria-pressed',String(button.dataset.group === group.id))
     const list = $('bindings');list.replaceChildren()
     const fragment = document.createDocumentFragment()
-    for (const action of group.actions) {
+    const query=$('control-search').value.trim().toLowerCase()
+    const matching=group.actions.filter(action=>!query||[action.label,action.id,...action.bindings.map(chord)].some(value=>value.toLowerCase().includes(query)))
+    $('control-count').textContent=`${matching.length} of ${group.actions.length} actions shown`
+    if (!matching.length) {list.append(node('p','No matching actions in this context. Try All actions.','empty'));return}
+    for (const action of matching) {
       const row = node('div',undefined,'binding')
-      row.append(node('span',action.label,'label'))
+      const title=node('span',action.label,'label')
+      if(group.id==='all')title.title=action.id
+      row.append(title)
       const keys = node('div',undefined,'keys')
       if (!action.bindings.length) keys.append(node('span','UNBOUND','unbound'))
       for (const binding of action.bindings) {
@@ -59,6 +65,7 @@
     finally { $('refresh').disabled = false }
   }
   $('refresh').addEventListener('click',refresh)
+  $('control-search').addEventListener('input',renderGroup)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
   refresh()
 })()

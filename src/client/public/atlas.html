@@ -49,18 +49,21 @@
         <label><input type="checkbox" id="layerHistory" checked><i class="key history"></i>Visited</label>
         <label><input type="checkbox" id="layerFuel" checked><i class="key fuel"></i>Scoopable</label>
         <label><input type="checkbox" id="layerSurvey" checked><i class="key survey"></i>Survey leads</label>
+        <span class="preview-key"><i class="key preview"></i>Destination preview</span>
         <label><input type="checkbox" id="layerLabels" checked>Labels</label>
       </div>
     </section>
     <aside class="systems" aria-label="System details">
       <div class="section-pad"><div class="eyebrow" id="modeLabel">FLIGHT PLAN</div><h2>Systems</h2>
+      <div class="nearest" aria-labelledby="nearest-heading"><h3 id="nearest-heading">Nearest port</h3><p>Search community reports from your current system.</p><div class="nearest-filters"><label>Service<select id="port-service"><option value="refuel">Refuel</option><option value="repair">Repair</option><option value="universal-cartographics">Cartographics</option><option value="shipyard">Shipyard</option><option value="outfitting">Outfitting</option><option value="search-and-rescue">Search &amp; rescue</option><option value="interstellar-factors">Interstellar Factors</option><option value="material-trader">Material trader</option></select></label><label>Pad<select id="port-pad"><option value="1">Small</option><option value="2" selected>Medium</option><option value="3">Large</option></select></label></div><button type="button" id="port-find">Find nearby ports</button><div id="port-status" class="scout-result" role="status">Choose the pad your ship needs.</div><div id="port-results" class="port-results"></div></div>
+      <div class="scout" aria-labelledby="scout-heading"><h3 id="scout-heading">Scout a destination</h3><p>Preview a named system from EDSM’s community map.</p><label for="scout-name">System name</label><div class="scout-entry"><input id="scout-name" type="search" maxlength="100" placeholder="e.g. Sol" autocomplete="off" spellcheck="false"><button type="button" id="scout-check">Locate</button></div><div id="scout-result" class="scout-result" role="status">Enter a system name to place a community marker.</div><div class="scout-actions"><button type="button" id="scout-copy" disabled>Copy for Galaxy Map</button><button type="button" id="scout-clear" disabled>Clear</button></div><small>Only the chosen system name goes to EDSM. Previewing does not plot a route in Elite.</small></div>
       <label class="search-label" for="search">Filter by system name</label><input id="search" type="search" placeholder="e.g. Sol" autocomplete="off" spellcheck="false"></div>
       <p class="caption" id="listSummary" aria-live="polite"></p>
       <div id="rows" class="rows"></div>
       <section id="details" class="details" aria-label="Selected system"></section>
     </aside>
   </div>
-  <footer><span>Journal and plotted route only. This is not a full galaxy catalog or an in-game route planner.</span><a id="orbits" href="/nav/map">Local orbital map ↗</a></footer>
+  <footer><span>Recorded systems and an optional EDSM destination preview. Plot the actual route in Elite.</span><a id="orbits" href="/nav/map">Local orbital map ↗</a></footer>
 </main>
 </body>
 </html>
