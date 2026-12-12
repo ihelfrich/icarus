@@ -167,6 +167,36 @@
     for (const [index, body] of sortedStars.entries()) { const [x, y] = starPositions.get(body.id); star(group, body, x, y, index === 0) }
     if (all.length > positions.size && sortedStars.length) caption(group, 1040, 616, `${all.length - positions.size} MORE IN REGISTER`, 10, '#98b6c4', 'end')
   }
+  function briefing() {
+    const progress = journal?.allBodiesFound ? 100 : Math.max(0, Math.min(100, Math.round((journal?.fssProgress || 0) * 100)))
+    $('brief-fill').style.width = `${progress}%`
+    $('brief-track').setAttribute('aria-valuenow', String(progress))
+    const targetButton = $('brief-target')
+    targetButton.hidden = true; targetButton.onclick = null
+    let stage = 'LOCAL SURVEY', title = 'Begin the sweep', copy = 'Use Discovery Scan and the FSS in Elite. Each recorded body will appear on this field as the journal updates.', foot = 'Actions take place in Elite.'
+    if (journal) {
+      const local = localBodies()
+      const bioTarget = local.find(body => !body.isStar && signalCount(body) > 0)
+      const firstMap = local.find(body => !body.isStar && !body.mapped && (body.terraformable || /earth.like|water world|ammonia world/i.test(body.class || '')))
+      const candidate = local.find(body => !body.isStar && body.wasDiscovered === false && !body.mapped)
+      if (!journal.allBodiesFound && progress < 100) {
+        const count = Number.isFinite(journal.bodyCount) && Number.isFinite(journal.scanned) ? `${fmt(journal.scanned)} of ${fmt(journal.bodyCount)} reported bodies are in your journal.` : 'The FSS survey is still in progress.'
+        stage = 'FSS / INCOMPLETE'; title = 'Resolve the remaining signals'; copy = `${count} Sweep the unresolved frequencies in Elite before leaving the system.`
+      } else if (bioTarget) {
+        stage = 'BIOLOGICAL LEAD'; title = 'Inspect the biological signal'; copy = `${bodyName(bioTarget)} has a recorded biological signal. Check its scan and approach details in Elite before a surface visit.`
+        targetButton.hidden = false; targetButton.textContent = `Inspect ${bodyName(bioTarget)} ↗`; targetButton.onclick = () => select(bioTarget)
+      } else if (firstMap || candidate) {
+        const target = firstMap || candidate
+        stage = firstMap ? 'MAPPING LEAD' : 'DISCOVERY CANDIDATE'; title = firstMap ? 'Review a promising unmapped world' : 'Review an unclaimed body'
+        copy = firstMap ? `${bodyName(target)} is recorded as ${target.terraformable ? 'terraformable' : target.class || 'a survey priority'} and has no DSS map in your journal.` : `${bodyName(target)} was marked undiscovered at scan time. First discovery credit is only confirmed when you sell the data.`
+        targetButton.hidden = false; targetButton.textContent = `Inspect ${bodyName(target)} ↗`; targetButton.onclick = () => select(target)
+      } else {
+        stage = 'SURVEY REVIEW'; title = 'Review this system before departure'; copy = `${fmt(journal.scanned)} bodies and ${fmt(journal.mapped)} DSS maps are in the local journal. Check Elite’s System Map for anything you still want to visit.`
+      }
+      foot = journal.lastSurveyAt ? `Last survey ${new Date(journal.lastSurveyAt).toLocaleTimeString()}` : 'No survey event recorded yet.'
+    }
+    $('brief-stage').textContent = stage; $('brief-title').textContent = title; $('brief-copy').textContent = copy; $('brief-foot').textContent = foot
+  }
   function render(result) {
     if (current && current !== result.current) { community = null; selected = null; $('community-status').textContent = 'System changed. Load EDSM reports for the new system only if you want them.' }
     current = result.current || ''; journal = result.currentSurvey || null
@@ -176,7 +206,7 @@
     $('scanned').textContent = fmt(journal?.scanned); $('mapped').textContent = fmt(journal?.mapped); $('bio').textContent = fmt(journal?.biologicalSignals)
     $('total-bodies').textContent = journal?.bodyCount != null ? `of ${fmt(journal.bodyCount)} bodies reported by Elite` : 'From your local journal'
     if (!bodies().some(body => key(body) === selected)) selected = bodies()[0] ? key(bodies()[0]) : null
-    list(); draw()
+    list(); draw(); briefing()
   }
   async function refresh() {
     if (loading) return; loading = true
