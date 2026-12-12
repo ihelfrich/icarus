@@ -59,3 +59,6 @@ footer{display:flex;justify-content:space-between;gap:9px;flex-wrap:wrap;padding
 @media(max-width:600px){.field-beacon{left:10px;bottom:45px;width:min(240px,calc(100% - 70px));padding:10px 11px}.field-beacon.is-loaded{width:min(220px,calc(100% - 70px))}.beacon-copy strong{font-size:15px}.beacon-copy p{font-size:11px}.field-beacon button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(min-width:901px){.plot{position:sticky;top:12px;align-self:start}}
+
+/* Nearby geometry is informative, but these links are never in-game routes. */
+.geometry-key{position:absolute;z-index:2;left:15px;top:53px;display:flex;align-items:center;gap:9px;max-width:calc(100% - 30px);padding:8px 11px;border:1px solid #6594aa96;background:#0a2332e8;box-shadow:0 8px 24px #020a1399;color:#cbe9f0;font:700 10px ui-monospace,monospace;letter-spacing:.08em;pointer-events:none;white-space:nowrap}.geometry-key[hidden]{display:none}.geometry-key i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#8bbce8;box-shadow:0 0 12px #8bbce8}.geometry-key span{color:#9fbdca;font-weight:400;letter-spacing:0;text-transform:none}.field.readout-left .geometry-key{left:auto;right:15px}@media(max-width:600px){.geometry-key{display:none!important}}
