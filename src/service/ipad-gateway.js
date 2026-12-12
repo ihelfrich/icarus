@@ -81,7 +81,7 @@ async function serve(req, res, token) {
   headers(res)
   if (req.method !== 'GET' || !req.url) return deny(res, 405)
   const pathname = new URL(req.url, `http://${host}:${port}`).pathname
-  if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' ? 500 : 200)) return deny(res, 405)
+  if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' || pathname === '/atlas.html' || pathname === '/api/edsm' ? 500 : 200)) return deny(res, 405)
   const expectedHost = `${host}:${port}`
   if (req.headers.host !== expectedHost) return deny(res, 403)
   const origin = req.headers.origin

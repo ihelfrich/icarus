@@ -6,4 +6,6 @@ Keep `src/client/public/` as the source for custom static panels. Copy or rebuil
 
 The Elite Cockpit menu's **Reload Data Service** action restarts only the local journal/API service, waits for its health endpoint, then reloads the Mac panels. It keeps the iPad gateway process and its existing pairing session running. Use **Reload Current Panel** for a static page refresh that does not restart either service.
 
+Links between local Cockpit panels select the corresponding native sidebar item. A mission destination link opens Stellar Atlas with that system as an EDSM preview; it does not set a route in Elite.
+
 The cockpit reads Elite journal and status exports, plus bounded community market and system reports. It does not hook the game process, change flight controls, or issue game commands. Route and fuel estimates, market prices, and tactical status are advisory; the game remains the authority for flight and trade decisions.

@@ -439,5 +439,9 @@ new ResizeObserver(()=>{
 }).observe(canvas);
 window.addEventListener('pagehide',()=>clearTimeout(timed));
 window.addEventListener('pageshow',event=>{if(event.persisted)poll();});
-poll();
+const inboundScout=new URLSearchParams(location.search).get('scout');
+if(inboundScout&&inboundScout.trim().length<=100&&!/[\x00-\x1f]/.test(inboundScout)){
+ el('scout-name').value=inboundScout.trim();document.querySelector('.scout').open=true;
+ poll().then(locateSystem);
+}else poll();
 })();

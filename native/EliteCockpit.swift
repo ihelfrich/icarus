@@ -581,22 +581,35 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
             button.layer?.backgroundColor = active ? NSColor(red: 0.08, green: 0.25, blue: 0.32, alpha: 1).cgColor : NSColor.clear.cgColor
         }
     }
-    func showTab(_ index: Int) {
+    func showTab(_ index: Int, requestURL: URL? = nil) {
         selected = index
         styleRail()
         for view in views.values { view.isHidden = true }
         if let existing = views[index] {
             web = existing
             existing.isHidden = false
-            let home = URL(string: urls[index])!
-            if existing.url?.path != home.path { existing.load(URLRequest(url: home)) }
+            let home = requestURL ?? URL(string: urls[index])!
+            if existing.url != home { existing.load(URLRequest(url: home)) }
             return
         }
         let view = WKWebView(); view.navigationDelegate = self; view.translatesAutoresizingMaskIntoConstraints = false; view.pageZoom = textScale
         webHost.addSubview(view)
         NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: webHost.topAnchor),view.bottomAnchor.constraint(equalTo: webHost.bottomAnchor),view.leadingAnchor.constraint(equalTo: webHost.leadingAnchor),view.trailingAnchor.constraint(equalTo: webHost.trailingAnchor)])
         views[index] = view; web = view
-        view.load(URLRequest(url: URL(string: urls[index])!))
+        view.load(URLRequest(url: requestURL ?? URL(string: urls[index])!))
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard navigationAction.navigationType == .linkActivated,
+              let url = navigationAction.request.url,
+              url.host == "127.0.0.1", url.port == 3300,
+              let index = urls.firstIndex(where: { URL(string: $0)?.path == url.path }),
+              index != selected,
+              views.values.contains(where: { $0 === webView }) else {
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
+        showTab(index, requestURL: url)
     }
     @objc func selectTab(_ sender: NSButton) { showTab(sender.tag) }
     @objc func reloadPage() {
