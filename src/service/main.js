@@ -133,6 +133,14 @@ if (DEVELOPMENT) {
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
     try { res.end(JSON.stringify(journeyReader().economy)) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Economy ledger unavailable'})) }
   }
+  const bindingsDir = process.env.ELITE_BINDINGS_DIR || path.join(path.resolve(LOG_DIR, '../../..'), 'AppData', 'Local', 'Frontier Developments', 'Elite Dangerous', 'Options', 'Bindings')
+  const controlsReader = require('./controls').createReader(bindingsDir)
+  const controlsHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/controls') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { res.end(JSON.stringify(await controlsReader())) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Control preset unavailable'})) }
+  }
   const deriveShipPanel = require('./ship-panel').deriveShipPanel
   const shipHandler = async (req, res, next) => {
     if (req.url.split('?')[0] !== '/cockpit/ship') return next()
@@ -160,7 +168,7 @@ if (DEVELOPMENT) {
     try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; res.end(JSON.stringify(await tradeLookup(Object.fromEntries(q)))) }
     catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Trade scout unavailable'})) }
   }
-  const webServer = connect().use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(edsmHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const webServer = connect().use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

@@ -1,1 +1,56 @@
-<!doctype html><meta charset="utf-8"><title>Elite Cockpit controls</title><style>body{background:#10151c;color:#eee;font:20px system-ui;max-width:1100px;margin:50px auto}h1{color:#ffac45}table{width:100%;border-collapse:collapse}td,th{padding:15px;border-bottom:1px solid #38414a;text-align:left}p{line-height:1.6}strong{color:#ffac45}</style><h1>Elite Cockpit controls</h1><p>The optional <strong>EliteCockpit</strong> keyboard/mouse preset is installed. It has not been selected or flight-tested. Choose it in Elite’s Options → Controls → Ship controls when ready. Existing primary keyboard/mouse controls are preserved.</p><table><tr><th>Action</th><th>Added shortcut</th></tr><tr><td>Stop throttle</td><td>Control + Option + 0</td></tr><tr><td>50% throttle</td><td>Control + Option + 5</td></tr><tr><td>75% throttle</td><td>Control + Option + 7</td></tr><tr><td>100% throttle</td><td>Control + Option + 9</td></tr><tr><td>Target next route system</td><td>Control + Option + R</td></tr><tr><td>Galaxy map</td><td>Control + Option + G</td></tr><tr><td>System map</td><td>Control + Option + M</td></tr><tr><td>Supercruise</td><td>Control + Option + J</td></tr></table><p>These are in-game shortcuts: press them with Elite focused. This panel does not send inputs or fly the ship. Control is the Mac Control key; Option is Alt.</p><p>Navigation and ship status read Elite’s local journal. They remain unavailable until a commander session writes telemetry. Markets use player-submitted observations; check each quote’s age.</p>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071522">
+  <title>Control Atlas · Elite Cockpit</title>
+  <link rel="stylesheet" href="/flightdeck-fonts.css">
+  <link rel="stylesheet" href="/controls.css">
+  <script src="/controls.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="mast">
+      <div>
+        <div class="eyebrow">INPUT / CONTROL ATLAS</div>
+        <h1>Control Atlas<span class="point">.</span></h1>
+        <p class="intro">The actual installed bindings for your ship and Odyssey on foot.</p>
+      </div>
+      <div class="mast-actions"><a id="touch-back" href="/" hidden>← TOUCH BOARD</a><button id="refresh" type="button">Refresh file</button></div>
+    </header>
+
+    <section class="status-band" aria-label="Preset status">
+      <div class="status-line"><span class="beacon" aria-hidden="true"></span><div><span class="overline">PRESET FILE</span><strong id="preset">CHECKING…</strong></div></div>
+      <div><span class="overline">COCKPIT ADDITIONS</span><strong id="verified">—</strong></div>
+      <div><span class="overline">SELECTED IN ELITE</span><strong id="selected">UNVERIFIED</strong></div>
+      <div><span class="overline">FILE UPDATED</span><strong id="modified">—</strong></div>
+    </section>
+    <div id="notice" class="notice" role="status">Reading Elite's installed control preset…</div>
+
+    <section class="configuration" aria-label="Flight control geometry">
+      <div class="geometry">
+        <div class="eyebrow">FLIGHT GEOMETRY / RECORDED PRESET</div>
+        <div class="axis-diagram" aria-hidden="true"><span class="axis horizontal">ROLL</span><span class="reticle">✧</span><span class="axis vertical">PITCH</span></div>
+        <div class="axis-readout"><div><span>MOUSE X</span><strong id="mouse-x">—</strong></div><div><span>MOUSE Y</span><strong id="mouse-y">—</strong></div></div>
+      </div>
+      <div class="mission-brief">
+        <div class="eyebrow">HOW TO TAKE THE CONTROLS</div>
+        <ol>
+          <li><b>01</b><span>In Elite, open <strong>Options → Controls → Ship controls</strong> and choose <strong>EliteCockpit</strong>.</span></li>
+          <li><b>02</b><span>In a safe location, test steering, throttle, and the FSD before combat or travel.</span></li>
+          <li><b>03</b><span>On this Mac, <strong>Option</strong> is the game's Alt key. Shortcuts work only while Elite has focus.</span></li>
+        </ol>
+        <p>This companion reads bindings. It never sends input to the game or flies the ship.</p>
+      </div>
+    </section>
+
+    <section class="catalog" aria-labelledby="catalog-heading">
+      <div class="catalog-head"><div><div class="eyebrow">ACTION MATRIX / INSTALLED BINDINGS</div><h2 id="catalog-heading">By situation</h2></div><span id="group-hint">Choose a control context</span></div>
+      <div id="groups" class="group-tabs" role="group" aria-label="Control context"></div>
+      <div id="bindings" class="bindings"><p class="empty">Loading control actions…</p></div>
+    </section>
+    <footer>Binding presence is verified from the local file. Whether Elite uses this preset must be checked in its Controls menu.</footer>
+  </main>
+</body>
+</html>

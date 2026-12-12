@@ -19,7 +19,8 @@ const routes = new Map([
   ['/api/operations', '/cockpit/operations'],
   ['/api/market', '/cockpit/market'],
   ['/api/ship', '/cockpit/ship'],
-  ['/api/economy', '/cockpit/economy']
+  ['/api/economy', '/cockpit/economy'],
+  ['/api/controls', '/cockpit/controls']
 ])
 const files = new Map([
   ['/', ['touch.html', 'text/html; charset=utf-8']],
@@ -32,7 +33,10 @@ const files = new Map([
   ['/flightdeck-fonts.css', ['flightdeck-fonts.css', 'text/css; charset=utf-8']],
   ['/ship-systems.html', ['ship-systems.html', 'text/html; charset=utf-8']],
   ['/ship-systems.css', ['ship-systems.css', 'text/css; charset=utf-8']],
-  ['/ship-systems.js', ['ship-systems.js', 'application/javascript; charset=utf-8']]
+  ['/ship-systems.js', ['ship-systems.js', 'application/javascript; charset=utf-8']],
+  ['/controls.html', ['controls.html', 'text/html; charset=utf-8']],
+  ['/controls.css', ['controls.css', 'text/css; charset=utf-8']],
+  ['/controls.js', ['controls.js', 'application/javascript; charset=utf-8']]
 ])
 const session = crypto.randomBytes(32).toString('hex')
 function equal(a, b) {
