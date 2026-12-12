@@ -295,6 +295,11 @@
     put('explore-age', 'Available journal window')
     put('explore-system', d.current)
     for (const key of ['visited','scanned','candidates','confirmed']) put(`explore-${key}`, fmt((d.totals || {})[key]))
+    const sales = d.sales || {}
+    put('explore-sales-systems', fmt(sales.systems))
+    put('explore-sales-events', fmt(sales.events))
+    put('explore-sales-receipts', sales.receipts == null ? null : `${fmt(sales.receipts)} cr`)
+    put('explore-sales-note', sales.unpricedEvents ? `${fmt(sales.unpricedEvents)} sale event${sales.unpricedEvents === 1 ? '' : 's'} without reported earnings. Sold systems do not establish named first-discovery credits.` : 'Sold systems do not establish named first-discovery credits.')
     const s = d.currentSurvey || {}
     put('explore-fss', s.allBodiesFound ? 'FSS complete' : s.fssProgress == null ? 'FSS unreported' : `FSS ${Math.round(s.fssProgress*100)}%`)
     put('explore-mapped', fmt(s.mapped))
@@ -306,7 +311,7 @@
     const species = (s.organics || []).slice(-4)
     if (!targets.length && !species.length) survey.textContent = 'No priority world or organic sample recorded in this system.'
     else {
-      for (const b of targets) { const row=document.createElement('div');row.className='item';pair(row,b.name,`${b.reason} · ${b.mapped?'Mapped':'Mapping unreported'}`);survey.append(row) }
+      for (const b of targets) { const row=document.createElement('div');row.className='item';pair(row,b.name,`${b.reason} · ${b.mappedByCommander?'Mapped in your journal':b.mappedPrior?'Already mapped at scan':'Mapping unreported'}`);survey.append(row) }
       for (const o of species) { const row=document.createElement('div');row.className='item';pair(row,o.species,`Organic · ${o.stage||'stage unknown'}`);survey.append(row) }
     }
     const p = d.prospecting || {}
