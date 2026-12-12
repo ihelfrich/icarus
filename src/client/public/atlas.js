@@ -11,7 +11,7 @@ const format=v=>n(v)?Intl.NumberFormat(undefined,{maximumFractionDigits:1}).form
 const put=(id,s)=>{if(el(id).textContent!==String(s))el(id).textContent=s};
 const set=(tag,s)=>{const e=document.createElement(tag);if(s!==undefined)e.textContent=s;return e};
 let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', userMode=false, plane='3d', selected=null, w=0, h=0, lastDataKey='';
-let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false;
+let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false,portOrigin='',portOriginCurrent=false,portOriginObservedAt=null;
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -200,29 +200,51 @@ async function locateSystem(){
  }catch(e){put('scout-result',`EDSM lookup unavailable: ${e.message}. No marker added.`)}
  finally{scoutBusy=false;el('scout-check').disabled=false}
 }
+async function copySystemName(name){
+ try{
+  if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(name);
+  else{const field=document.createElement('textarea');field.value=name;document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw Error('copy unavailable');}
+  return true;
+ }catch{return false;}
+}
+function selectPort(port,row){
+ selectedPort=port;setScout(port.system,port.coordinates,'Ardent');
+ put('scout-result',`${port.station} selected. Copy ${port.system}, then paste and plot it in Elite’s Galaxy Map.`);
+ for(const item of el('port-results').children)item.querySelector('.port-pick').setAttribute('aria-current',String(item===row));
+}
+function renderPorts(){
+ const box=el('port-results');box.replaceChildren();
+ const order=el('port-order').value;
+ const ranked=[...ports].sort((a,b)=>order==='arrival'?(a.arrivalLs??Infinity)-(b.arrivalLs??Infinity)||(a.distanceLy??Infinity)-(b.distanceLy??Infinity):order==='freshness'?(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)||(a.distanceLy??Infinity)-(b.distanceLy??Infinity):(a.distanceLy??Infinity)-(b.distanceLy??Infinity)||(a.arrivalLs??Infinity)-(b.arrivalLs??Infinity));
+ if(!ranked.length){put('port-status','No matching reported dockable port in the source’s nearest results. Widen your criteria or use Elite’s Galaxy Map.');return}
+ const origin=portOriginCurrent?`current journal system ${portOrigin}`:`last recorded system ${portOrigin}${portOriginObservedAt?` (${new Date(portOriginObservedAt).toLocaleString()})`:''}`;
+ put('port-status',`${ranked.length} reported ports near ${origin}. Sorted ${order==='arrival'?'by arrival distance':order==='freshness'?'by report date':'by straight-line system distance'} within the returned sample; verify your actual position, route and access in Elite.`);
+ for(const port of ranked.slice(0,12)){
+  const row=set('div');row.className='port-result';
+  const pick=set('button');pick.type='button';pick.className='port-pick';pick.append(set('strong',port.station),set('small',`${port.system} · ${format(port.distanceLy)} ly · ${port.type} · ${port.arrivalLs==null?'arrival unknown':format(port.arrivalLs)+' ls arrival'} · ${port.updatedAt?new Date(port.updatedAt).toLocaleDateString():'report date unknown'}`));
+  pick.setAttribute('aria-current',String(selectedPort?.station===port.station&&selectedPort?.system===port.system));
+  pick.addEventListener('click',()=>selectPort(port,row));
+  const copy=set('button','Copy system ↗');copy.type='button';copy.className='port-copy';copy.setAttribute('aria-label',`Copy ${port.system} for Elite Galaxy Map`);
+  copy.addEventListener('click',async()=>{selectPort(port,row);const copied=await copySystemName(port.system);put('port-status',copied?`Copied ${port.system}. Paste it in Elite’s Galaxy Map and select Plot Route.`:`Copy unavailable. Enter ${port.system} in Elite’s Galaxy Map and select Plot Route.`)});
+  row.append(pick,copy);box.append(row);
+ }
+}
 async function findPorts(){
  if(portBusy)return;portBusy=true;el('port-find').disabled=true;put('port-status','Searching community station reports…');
  try{
   const q=new URLSearchParams({service:el('port-service').value,pad:el('port-pad').value});
   const r=await fetch(`${remotePath('nearest-port')}?${q}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
-  const x=await r.json();if(!r.ok)throw Error(x.error||'Search unavailable');
-  ports=x.ports||[];el('port-results').replaceChildren();
-  if(!ports.length){put('port-status','No matching reported dockable port in the source’s nearest results. Widen your criteria or use Elite’s Galaxy Map.');return}
-  put('port-status',`${ports.length} reported ports from ${x.system}. Distances are straight-line; station records may be old.`);
-  for(const port of ports.slice(0,12)){
-   const b=set('button');b.type='button';b.append(set('strong',port.station),set('small',`${port.system} · ${format(port.distanceLy)} ly · ${port.type} · ${port.arrivalLs==null?'arrival unknown':format(port.arrivalLs)+' ls arrival'} · ${port.updatedAt?new Date(port.updatedAt).toLocaleDateString():'report date unknown'}`));
-   b.setAttribute('aria-current',String(selectedPort?.station===port.station&&selectedPort?.system===port.system));
-   b.addEventListener('click',()=>{selectedPort=port;setScout(port.system,port.coordinates,'Ardent');put('scout-result',`${port.station} selected. Copy ${port.system}, then paste and plot it in Elite’s Galaxy Map.`);for(const row of el('port-results').children)row.setAttribute('aria-current',String(row===b));});
-   el('port-results').append(b)
-  }
+  const x=await r.json();if(!r.ok)throw Error(x.error==='No active system position'?'Offline search will work after the cockpit service restarts. Search while Elite is running for now.':x.error||'Search unavailable');
+  ports=Array.isArray(x.ports)?x.ports:[];portOrigin=x.system||'last position';portOriginCurrent=x.originCurrent===true;portOriginObservedAt=Number.isFinite(Date.parse(x.originObservedAt))?x.originObservedAt:null;renderPorts();
  }catch(e){put('port-status',`Port search unavailable: ${e.message}`)}
  finally{portBusy=false;el('port-find').disabled=false}
 }
 el('port-find').addEventListener('click',findPorts);
+el('port-order').addEventListener('change',renderPorts);
 el('scout-check').addEventListener('click',locateSystem);
 el('scout-name').addEventListener('keydown',e=>{if(e.key==='Enter')locateSystem()});
 el('scout-clear').addEventListener('click',()=>{scout=null;selectedPort=null;selected=null;el('scout-copy').disabled=true;el('scout-clear').disabled=true;put('scout-result','Community marker cleared.');fitPending=true;update(data)});
-el('scout-copy').addEventListener('click',async()=>{if(!scout)return;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(scout.name);else{const field=document.createElement('textarea');field.value=scout.name;document.body.append(field);field.select();if(!document.execCommand('copy'))throw Error('copy');field.remove()}put('scout-result',`Copied ${scout.name}. Open Elite’s Galaxy Map, paste the system name, and select Plot Route.`)}catch{put('scout-result',`Copy unavailable. Use this system name in Elite’s Galaxy Map: ${scout.name}`)}});
+el('scout-copy').addEventListener('click',async()=>{if(!scout)return;const copied=await copySystemName(scout.name);put('scout-result',copied?`Copied ${scout.name}. Open Elite’s Galaxy Map, paste the system name, and select Plot Route.`:`Copy unavailable. Use this system name in Elite’s Galaxy Map: ${scout.name}`)});
 async function poll(){
  try {
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});

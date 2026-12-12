@@ -174,7 +174,7 @@ if (DEVELOPMENT) {
     if (req.url.split('?')[0] !== '/cockpit/nearest-port') return next()
     if (req.method !== 'GET') { res.writeHead(405); return res.end() }
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
-    try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; const current = journeyReader(); if (!current.loaded || !current.system) throw Object.assign(new Error('No active system position'), {status:409}); res.end(JSON.stringify(await nearestPortLookup({system:current.system,service:q.get('service')||'refuel',pad:Number(q.get('pad')||2)}))) }
+    try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; const current = journeyReader(); if (!current.system) throw Object.assign(new Error('No recorded system position'), {status:409}); const result = await nearestPortLookup({system:current.system,service:q.get('service')||'refuel',pad:Number(q.get('pad')||2)}); res.end(JSON.stringify({...result,originCurrent:current.loaded,originObservedAt:current.positionObservedAt||null})) }
     catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Port search unavailable'})) }
   }
   const edsmHandler = async (req, res, next) => {

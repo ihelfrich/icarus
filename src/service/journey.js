@@ -4,10 +4,10 @@ const finite = v => typeof v==='number' && Number.isFinite(v)
 function scoopable(c) { if(typeof c!=='string'||!c) return null;return ['O','B','A','F','G','K','M'].includes(c.split('_')[0]) }
 function distance(a,b) {return [a,b].every(p=>Array.isArray(p)&&p.length===3&&p.every(finite))?Math.hypot(...a.map((v,i)=>v-b[i])):null}
 function derive(events, nav, status, now=Date.now()) {
- let system=null,address=null,position=null,sessionStart=null,capacity=null,hasScoop=null,scoopEnabled=null,fuel=null,fuelTime=null,loaded=false,ship=null,loadoutKey=null,fid=null,maxJumpRange=null
+ let system=null,address=null,position=null,positionObservedAt=null,sessionStart=null,capacity=null,hasScoop=null,scoopEnabled=null,fuel=null,fuelTime=null,loaded=false,ship=null,loadoutKey=null,fid=null,maxJumpRange=null
  let jumps=[],samples=[],intervals=[],previousJump=null,lastEvent=null,routeClearTime=0,alerts=[],station=null
  for(const e of events){
-  if(e.event==='LoadGame'&&e.FID&&fid&&e.FID!==fid){system=null;address=null;capacity=null;hasScoop=null;scoopEnabled=null;fuel=null;jumps=[];samples=[];intervals=[];loadoutKey=null;station=null;maxJumpRange=null}
+  if(e.event==='LoadGame'&&e.FID&&fid&&e.FID!==fid){system=null;address=null;position=null;positionObservedAt=null;capacity=null;hasScoop=null;scoopEnabled=null;fuel=null;jumps=[];samples=[];intervals=[];loadoutKey=null;station=null;maxJumpRange=null}
   if(e.event==='LoadGame'){sessionStart=Date.parse(e.timestamp);if(ship&&e.Ship&&ship!==e.Ship){capacity=null;hasScoop=null;scoopEnabled=null;samples=[];intervals=[];loadoutKey=null;maxJumpRange=null}fid=e.FID||fid;loaded=true;ship=e.Ship||ship;previousJump=null;if(finite(e.FuelLevel)){fuel=e.FuelLevel;fuelTime=e.timestamp}}
   if(e.event==='Shutdown'){loaded=false;previousJump=null}
   if(e.event==='Loadout'){
@@ -17,7 +17,7 @@ function derive(events, nav, status, now=Date.now()) {
    maxJumpRange=finite(e.MaxJumpRange)?e.MaxJumpRange:null
    if(Array.isArray(e.Modules)){const scoop=e.Modules.find(m=>/fuelscoop/i.test(m.Item||''));hasScoop=!!scoop;scoopEnabled=scoop?scoop.On!==false:false}else{hasScoop=null;scoopEnabled=null}
   }
-  if(['Location','FSDJump','CarrierJump'].includes(e.event)){system=e.StarSystem||system;address=e.SystemAddress??null;position=e.StarPos||null;station=e.Docked?e.StationName:null}
+  if(['Location','FSDJump','CarrierJump'].includes(e.event)){if(e.StarSystem){system=e.StarSystem;positionObservedAt=e.timestamp||positionObservedAt}address=e.SystemAddress??null;position=e.StarPos||null;station=e.Docked?e.StationName:null}
   if(e.event==='Docked')station=e.StationName
   if(e.event==='Undocked')station=null
   if(e.event==='NavRouteClear')routeClearTime=Date.parse(e.timestamp)||now
@@ -65,7 +65,7 @@ function derive(events, nav, status, now=Date.now()) {
  if(planned.some(x=>x.scoopable===null))alerts.push({level:'info',text:'Some star classes are unknown. They are not counted as refuelling stops.'})
  if(usableFuel&&costToScoop!==null&&reserve!==null&&fuel-costToScoop<reserve)alerts.push({level:'warning',text:'Recent fuel use suggests reaching the next scoopable star could breach your reserve. This is an estimate, not an FSD range calculation.'})
  let longestGap=0,run=0;for(const r of planned){if(r.scoopable===true){longestGap=Math.max(longestGap,run);run=0}else{run++}}longestGap=Math.max(longestGap,run)
- return {system,position,station,ship,loaded,aligned,routeAvailable:route.length>0,destination:route.at(-1)?.StarSystem||null,completedRouteLegs:aligned?idx:null,totalRouteLegs:route.length?route.length-1:null,remainingJumps:aligned?planned.length:null,remainingDistance,route:planned,routeProfile:{averageLeg,maxJumpRange,shortLegProfile},nextScoop,longestGap,fuel:{main:fuel,capacity,ageSeconds:age,usable:usableFuel,hasScoop,scoopEnabled,reserve,highObservedPerJump:highFuel,medianObservedPerJump:medianFuel,sampleCount:Math.min(samples.length,10),estimatedJumpsAboveReserve:estimatedJumps,costToScoop},timing:{medianSeconds:cadence,sampleCount:Math.min(intervals.length,10),etaSeconds:eta},history:jumps.slice(-200),alerts,lastEvent:lastEvent?.event||null}
+ return {system,position,positionObservedAt,station,ship,loaded,aligned,routeAvailable:route.length>0,destination:route.at(-1)?.StarSystem||null,completedRouteLegs:aligned?idx:null,totalRouteLegs:route.length?route.length-1:null,remainingJumps:aligned?planned.length:null,remainingDistance,route:planned,routeProfile:{averageLeg,maxJumpRange,shortLegProfile},nextScoop,longestGap,fuel:{main:fuel,capacity,ageSeconds:age,usable:usableFuel,hasScoop,scoopEnabled,reserve,highObservedPerJump:highFuel,medianObservedPerJump:medianFuel,sampleCount:Math.min(samples.length,10),estimatedJumpsAboveReserve:estimatedJumps,costToScoop},timing:{medianSeconds:cadence,sampleCount:Math.min(intervals.length,10),etaSeconds:eta},history:jumps.slice(-200),alerts,lastEvent:lastEvent?.event||null}
 }
 function createReader(dir){const cache=new Map();return ()=>{
  const names=fs.readdirSync(dir).filter(n=>/^Journal\..*\.log$/.test(n)).sort();const selected=names.slice(-30);
