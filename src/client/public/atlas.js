@@ -14,6 +14,7 @@ const set=(tag,s)=>{const e=document.createElement(tag);if(s!==undefined)e.textC
 let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', userMode=false, plane='3d', selected=null, w=0, h=0, lastDataKey='';
 let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false,portOrigin='',portOriginCurrent=false,portOriginObservedAt=null;
 let marketOffers=[],marketQuery=null,selectedMarket=null,marketBusy=false;
+let corridors=[],selectedCorridor=null,corridorBusy=false;
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -85,7 +86,7 @@ function renderDetails(){
  if(row.community){add('Community preview',`${row.communitySource||'Community'} reported coordinates; no route plotted`);add('Community star class',row.communityStar);if(pos(data.position)&&row.p)add('Straight-line distance',format(Math.hypot(...row.p.map((v,i)=>v-data.position[i])))+' ly');}
  if(row.ports?.length){add('Reported ports',row.ports.length);add('Port stations',row.ports.slice(0,3).map(p=>p.station).join(' · '));add('Port source','Ardent community station reports');}
  if(selectedPort&&row.name===selectedPort.system){add('Selected port',selectedPort.station);add('Port type',selectedPort.type);add('Port arrival distance',n(selectedPort.arrivalLs)?format(selectedPort.arrivalLs)+' ls':null);add('Reported pad size',['','Small','Medium','Large'][selectedPort.pad]||null);if(selectedPort.updatedAt)add('Community report',new Date(selectedPort.updatedAt).toLocaleDateString());}
- if(row.markets?.length){const offer=selectedMarket?.system===row.name?selectedMarket:row.markets[0];add('Market orders',row.markets.length);add(marketQuery?.side==='imports'?'Station buying':'Station selling',offer.station);add('Reported price',`${format(offer.price)} cr/t`);add(marketQuery?.side==='imports'?'Reported demand':'Reported stock',`${format(offer.volume)} t`);add('Station arrival',n(offer.arrivalLs)?format(offer.arrivalLs)+' ls':null);add('Report age',reportAge(offer.updatedAt));add('Commodity',marketQuery?.commodity);add('Market source','Ardent / EDDN player reports');}
+ if(row.markets?.length){const offer=selectedMarket?.system===row.name?selectedMarket:row.markets[0];add('Market orders',row.markets.length);add(offer.side==='imports'?'Station buying':'Station selling',offer.station);add('Reported price',`${format(offer.price)} cr/t`);add(offer.side==='imports'?'Reported demand':'Reported stock',`${format(offer.volume)} t`);add('Station arrival',n(offer.arrivalLs)?format(offer.arrivalLs)+' ls':null);add('Report age',reportAge(offer.updatedAt));add('Commodity',marketQuery?.commodity);add('Market source','Ardent / EDDN player reports');}
  const children=[top,set('h3',row.name),info];
  const highlights=list(row.survey?.highlights);
  if(highlights.length){const highlight=highlights.slice(0,5).map(x=>x.name+(x.terraformable?' (terraformable)':'')).join(' • ');children.push(set('p',highlight));}
@@ -106,7 +107,7 @@ function renderList(){
   const out=document.createDocumentFragment();
   for(const row of rows.slice(0,200)){
    const b=set('button');b.type='button';b.dataset.system=row.key;
-   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' '+(marketQuery?.side==='imports'?'buy':'sell')+' report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
+   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
    const meta=set('span',extra);meta.className='metric';b.append(set('strong',row.name),meta);b.setAttribute('aria-current',String(row.key===selected));b.addEventListener('click',()=>choose(model.find(x=>x.key===b.dataset.system),true));out.append(b);
   }
   el('rows').dataset.key=styleKey;el('rows').replaceChildren(out);
@@ -178,15 +179,22 @@ function draw(){
   ctx.beginPath();ctx.setLineDash([3,6]);ctx.strokeStyle='#f5cb8588';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
  }
  if(scout?.coordinates&&pos(data.position)){const a=screen(data.position),b=screen(scout.coordinates);ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='#ffdf8d99';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);}
+ if(selectedCorridor&&visibleLayer('layerMarket')){
+  const source=screen(selectedCorridor.seller.coordinates),destination=screen(selectedCorridor.buyer.coordinates);
+  if(pos(data.position)){const origin=screen(data.position);ctx.beginPath();ctx.setLineDash([3,6]);ctx.strokeStyle='#ffa9a188';ctx.lineWidth=1.4;ctx.moveTo(origin[0],origin[1]);ctx.lineTo(source[0],source[1]);ctx.stroke();ctx.setLineDash([]);}
+  ctx.beginPath();ctx.moveTo(source[0],source[1]);ctx.lineTo(destination[0],destination[1]);ctx.strokeStyle='#8af0b399';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#cbffe4';ctx.lineWidth=2;ctx.stroke();
+  const angle=Math.atan2(destination[1]-source[1],destination[0]-source[0]);ctx.beginPath();ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle-.45),destination[1]-12*Math.sin(angle-.45));ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle+.45),destination[1]-12*Math.sin(angle+.45));ctx.stroke();
+ }
  const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
  points.sort((a,b)=>plane==='3d'?b.depth-a.depth||byPriority(a.row)-byPriority(b.row):byPriority(a.row)-byPriority(b.row));
  for(const o of points){
   const {row,x,y}=o;const radi=row.current?8:row.key===selected?7:n(row.jump)?5:4;
-  const color=row.current?C.current:row.community?C.community:row.markets?.length?(marketQuery?.side==='imports'?C.marketBuy:C.marketSell):row.ports?.length?C.survey:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
+  const marketBuy=row.markets?.some(offer=>offer.side==='imports'),marketSell=row.markets?.some(offer=>offer.side==='exports');
+  const color=row.current?C.current:row.community?C.community:row.markets?.length?(marketSell&&!marketBuy?C.marketSell:C.marketBuy):row.ports?.length?C.survey:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
   if(row.key===selected||row.current||row.community){for(const ring of [radi+8,radi+18]){ctx.beginPath();ctx.arc(x,y,ring,0,Math.PI*2);ctx.strokeStyle=color;ctx.globalAlpha=ring===radi+8 ? .8 : .22;ctx.lineWidth=ring===radi+8 ? 1.6 : 1;ctx.stroke()}ctx.globalAlpha=1;}
   ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?24:10;ctx.beginPath();if(row.ports?.length&&!row.current&&!row.community){ctx.moveTo(x,y-radi-1);ctx.lineTo(x+radi+1,y);ctx.lineTo(x,y+radi+1);ctx.lineTo(x-radi-1,y);ctx.closePath();}else ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
-  if(row.markets?.length){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle=marketQuery?.side==='imports'?C.marketBuy:C.marketSell;ctx.lineWidth=2;ctx.stroke();}
+  if(row.markets?.length){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle=marketBuy&&marketSell?C.marketSell:color;ctx.lineWidth=2;ctx.stroke();}
   if(row.current){ctx.strokeStyle='#ffffff88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-21,y);ctx.lineTo(x-13,y);ctx.moveTo(x+13,y);ctx.lineTo(x+21,y);ctx.moveTo(x,y-21);ctx.lineTo(x,y-13);ctx.moveTo(x,y+13);ctx.lineTo(x,y+21);ctx.stroke();}
  }
  if(visibleLayer('layerLabels')){
@@ -203,7 +211,7 @@ function draw(){
 function update(d){
  data=d;
  if(portOrigin&&portOrigin!==d.system){ports=[];selectedPort=null;portOrigin='';el('port-results').replaceChildren();put('port-status','Journal system changed. Search again for nearby ports.');}
- if(marketQuery&&marketQuery.origin!==d.system){marketOffers=[];marketQuery=null;selectedMarket=null;document.body.classList.remove('market-selling');el('market-results').replaceChildren();put('market-status','Journal system changed. Load reports for the new position.');}
+ if(marketQuery&&marketQuery.origin!==d.system){marketOffers=[];marketQuery=null;selectedMarket=null;corridors=[];selectedCorridor=null;document.body.classList.remove('market-selling');el('market-results').replaceChildren();el('corridor-results').replaceChildren();put('market-status','Journal system changed. Load reports for the new position.');}
  if(!userMode){const next=list(d.route).length?'route':list(d.history).length>=2?'history':'explore';if(next!==mode){mode=next;for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));put('modeLabel',labels[mode]);el('rows').dataset.key='';fitPending=true;}}
  const built=merge(data), newLayout=JSON.stringify([built.model.map(x=>[x.key,x.p,x.current,x.ports?.length,x.markets?.length]),built.segments.route.map(x=>x?.key)]);
  if(!layout||(!visible.some(x=>x.p)&&newLayout!==layout))fitPending=true;
@@ -303,6 +311,31 @@ function renderMarketResults(){
   row.append(pick,copy);box.append(row);
  }
 }
+function selectCorridor(pair,card,focusBuyer=false){
+ selectedCorridor=pair;selectedMarket=focusBuyer?pair.buyer:pair.seller;
+ choose(model.find(x=>x.key===selectedMarket.system.toLocaleLowerCase()),true);
+ for(const item of el('corridor-results').children)item.setAttribute('aria-current',String(item===card));
+}
+function renderCorridors(result){
+ const box=el('corridor-results');box.replaceChildren();el('market-results').replaceChildren();
+ put('market-status',`${result.sellerReports} reported sellers and ${result.buyerReports} buyers · ${result.candidatePairs} positive quoted spreads with ${['','small','medium','large'][result.requiredPad]} pad access near ${marketQuery.origin} · checked ${new Date(result.checkedAt).toLocaleString()}. ${result.buyerTruncated||result.sellerTruncated?'Source lists capped at 100 price-ranked reports per side. ':''}${result.truncated?'Showing the top 30 by gross at '+result.cargo+' t. ':''}Verify both quotes in Elite.`);
+ if(!corridors.length){box.append(set('p','No positive spread with mapped coordinates met these filters. Try another commodity, radius, report age or planning cargo.'));return;}
+ for(const pair of corridors.slice(0,10)){
+  const card=set('section');card.className='corridor-card';card.setAttribute('aria-current',String(pair===selectedCorridor));
+  const pick=set('button');pick.type='button';pick.setAttribute('aria-label',`Inspect ${pair.seller.station} to ${pair.buyer.station} trade corridor`);
+  const route=set('span');route.className='corridor-route';const sell=set('span',pair.seller.station);sell.className='sell';const buy=set('span',pair.buyer.station);buy.className='buy';route.append(sell,set('i','→'),buy);
+  const math=set('span');math.className='corridor-math';math.append(set('span',`${format(pair.spread)} cr/t spread`),set('strong',`${format(pair.gross)} cr gross`),set('span',`${format(pair.tonnes)} t planned`),set('span',`${format(pair.betweenLy)} ly direct leg`),set('span',`${format(pair.capital)} cr buy cost`),set('span',`${format(pair.returnPct)}% quoted return`));
+  const padName=pad=>['?','S','M','L'][pad]||'?';
+  const note=set('span',`${pair.seller.system} → ${pair.buyer.system} · pads ${padName(pair.seller.pad)} / ${padName(pair.buyer.pad)} · reports ${reportAge(pair.seller.updatedAt)} / ${reportAge(pair.buyer.updatedAt)}`);note.className='corridor-note';pick.append(route,math,note);
+  pick.addEventListener('click',()=>selectCorridor(pair,card));
+  const actions=set('div');actions.className='corridor-actions';
+  for(const [label,offer,isBuyer] of [['Copy buy stop',pair.seller,false],['Copy sell stop',pair.buyer,true]]){
+   const button=set('button',label);button.type='button';button.setAttribute('aria-label',`Copy ${offer.system} for Elite Galaxy Map`);
+   button.addEventListener('click',async()=>{selectCorridor(pair,card,isBuyer);const copied=await copySystemName(offer.system);put('market-status',copied?`Copied ${offer.system}. Paste into Elite’s Galaxy Map and plot the route there.`:`Copy unavailable. Enter ${offer.system} in Elite’s Galaxy Map.`)});actions.append(button);
+  }
+  card.append(pick,actions);box.append(card);
+ }
+}
 async function findMarket(){
  const system=data.system,commodity=el('market-commodity').value.trim(),side=el('market-side').value,radius=el('market-radius').value,days=el('market-days').value,volume=Number(el('market-volume').value);
  if(!system||!commodity){put('market-status','A recorded origin system and commodity are required.');return;}
@@ -313,16 +346,36 @@ async function findMarket(){
   const response=await fetch(`${remotePath('trade-scout')}?${q}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Market lookup unavailable');
   if(system!==data.system){put('market-status','Your journal system changed during the search. Load again for the new position.');return;}
-  marketOffers=list(result.offers);marketQuery={origin:system,commodity,side,checkedAt:result.checkedAt,truncated:result.truncated};
+  marketOffers=list(result.offers).map(offer=>({...offer,side}));marketQuery={origin:system,commodity,side,checkedAt:result.checkedAt,truncated:result.truncated};corridors=[];selectedCorridor=null;el('corridor-results').replaceChildren();
   document.body.classList.toggle('market-selling',side==='exports');
   selectedMarket=marketOffers[0]||null;if(selectedMarket)selected=selectedMarket.system.toLocaleLowerCase();
   activateRouteMode();renderMarketResults();fitPending=true;update(data);
  }catch(error){put('market-status',`Market layer unavailable: ${error.message}. Previous reports, if any, remain visible.`);}
  finally{marketBusy=false;el('market-find').disabled=false;}
 }
+async function findCorridors(){
+ const system=data.system,commodity=el('market-commodity').value.trim(),radius=el('market-radius').value,days=el('market-days').value,volume=Number(el('market-volume').value),cargo=Number(el('corridor-cargo').value),pad=Number(el('corridor-pad').value);
+ if(!system||!commodity){put('market-status','A recorded origin system and commodity are required.');return;}
+ if(!Number.isInteger(volume)||volume<1||volume>100000||!Number.isInteger(cargo)||cargo<1||cargo>1000||![1,2,3].includes(pad)){put('market-status','Enter 1–100,000 tonnes minimum volume, 1–1,000 tonnes cargo and a required pad.');return;}
+ if(corridorBusy||marketBusy)return;corridorBusy=true;el('corridor-find').disabled=true;put('market-status',`Comparing nearby ${commodity} sellers and buyers…`);
+ try{
+  const q=new URLSearchParams({system,commodity,radius,days,volume:String(volume),cargo:String(cargo),pad:String(pad)});
+  const response=await fetch(`${remotePath('trade-corridors')}?${q}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Trade comparison unavailable');
+  if(system!==data.system){put('market-status','Your journal system changed during the comparison. Load again for the new position.');return;}
+  corridors=list(result.pairs).map(pair=>({...pair,seller:{...pair.seller,side:'exports'},buyer:{...pair.buyer,side:'imports'}}));selectedCorridor=corridors[0]||null;
+  const offers=[...list(result.offers?.sellers).slice(0,20).map(offer=>({...offer,side:'exports'})),...list(result.offers?.buyers).slice(0,20).map(offer=>({...offer,side:'imports'})),...corridors.flatMap(pair=>[{...pair.seller,side:'exports'},{...pair.buyer,side:'imports'}])];
+  marketOffers=[...new Map(offers.map(offer=>[[offer.side,offer.system,offer.station].join('|').toLocaleLowerCase(),offer])).values()];
+  marketQuery={origin:system,commodity,side:'corridors',checkedAt:result.checkedAt,truncated:result.truncated};document.body.classList.remove('market-selling');
+  selectedMarket=selectedCorridor?.seller||null;selected=selectedMarket?.system.toLocaleLowerCase()||data.system?.toLocaleLowerCase()||null;
+  activateRouteMode();renderCorridors(result);fitPending=true;update(data);
+ }catch(error){put('market-status',`Trade comparison unavailable: ${error.message}. Previous reports, if any, remain visible.`);}
+ finally{corridorBusy=false;el('corridor-find').disabled=false;}
+}
 el('port-find').addEventListener('click',findPorts);
 el('port-order').addEventListener('change',renderPorts);
 el('market-find').addEventListener('click',findMarket);
+el('corridor-find').addEventListener('click',findCorridors);
 el('market-commodity').addEventListener('keydown',e=>{if(e.key==='Enter')findMarket()});
 el('scout-check').addEventListener('click',locateSystem);
 el('scout-name').addEventListener('keydown',e=>{if(e.key==='Enter')locateSystem()});
@@ -380,7 +433,7 @@ el('search').addEventListener('input',renderList);el('fit').addEventListener('cl
 el('zoomIn').addEventListener('click',()=>zoomAt(1.35));el('zoomOut').addEventListener('click',()=>zoomAt(1/1.35));
 new ResizeObserver(()=>{
  const b=canvas.getBoundingClientRect();if(!b.width||!b.height)return;
- if(!w)fitPending=true;
+ if(Math.abs(b.width-w)>1||Math.abs(b.height-h)>1)fitPending=true;
  w=b.width;h=b.height;const d=Math.min(window.devicePixelRatio||1,2);
  canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);drawSoon();
 }).observe(canvas);
