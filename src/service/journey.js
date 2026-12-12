@@ -79,6 +79,6 @@ function createReader(dir){const cache=new Map();return ()=>{
  const coverage={journals:selected.length,totalJournals:names.length,historyLimit:200}
  const journey=derive(events,nav,status),explorer=deriveExplorer(events,coverage)
  explorer.upcoming=journey.aligned?journey.route.slice(0,20).map(r=>({name:r.system,star:r.star,distance:r.distance})):[]
- return {...journey,explorer,operations:deriveOperations(events,status),economy:deriveEconomy(events,coverage),coverage,checkedAt:new Date().toISOString()}
+ return {...journey,explorer,operations:{...deriveOperations(events,status),coverage},economy:deriveEconomy(events,coverage),coverage,checkedAt:new Date().toISOString()}
 }}
 module.exports={derive,scoopable,distance,createReader}

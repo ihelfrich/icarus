@@ -31,3 +31,36 @@ test('later acceptance and failure update the active mission queue', () => {
   assert.equal(result.missions.length, 1)
   assert.deepEqual([result.missions[0].destinationSystem, result.missions[0].destinationSettlement, result.missions[0].targetFaction, result.missions[0].killCount], ['Achenar', 'Field Base', 'Pirates', 3])
 })
+
+test('combat awards preserve event type, system, faction and separate earned totals', () => {
+  const events = [
+    at('LoadGame', '2026-12-12T09:00:00Z', {FID: 'A'}),
+    at('Location', '2026-12-12T09:01:00Z', {StarSystem: 'Alpha'}),
+    at('Bounty', '2026-12-12T09:02:00Z', {Target: 'empire_eagle', VictimFaction: 'Pirates', Rewards: [{Faction: 'Authority', Reward: 900}, {Faction: 'Other', Reward: 100}], TotalReward: 1000}),
+    at('FactionKillBond', '2026-12-12T09:03:00Z', {Reward: 500, AwardingFaction: 'Defenders', VictimFaction: 'Raiders'}),
+    at('FSDJump', '2026-12-12T09:05:00Z', {StarSystem: 'Beta'}),
+    at('CapShipBond', '2026-12-12T09:06:00Z', {Reward: 2500, AwardingFaction: 'Defenders', VictimFaction: 'Raiders'}),
+    at('Bounty', '2026-12-12T09:07:00Z', {Target: 'Skimmer', Reward: 300, Faction: 'Beta Authority', VictimFaction: 'Outlaws'})
+  ]
+  const result = deriveOperations(events, null, now)
+  assert.deepEqual([result.combat.recordedBounties, result.combat.recordedBonds, result.combat.recordedBountyKills], [1300, 3000, 2])
+  assert.deepEqual(result.combat.patrols.map(row => [row.system, row.total, row.bountyEvents, row.bondEvents]), [['Beta', 2800, 1, 1], ['Alpha', 1500, 1, 1]])
+  assert.deepEqual(result.combat.patrols[1].victimFactions, ['Pirates', 'Raiders'])
+  assert.deepEqual(result.combat.recentAwards.map(row => row.type), ['bounty', 'capital bond', 'combat bond', 'bounty'])
+  assert.deepEqual([result.combat.recentAwards[0].system, result.combat.recentAwards[0].victimFaction, result.combat.recentAwards[0].payingFaction], ['Beta', 'Outlaws', 'Beta Authority'])
+})
+
+test('new commander identity clears previous combat history', () => {
+  const events = [
+    at('LoadGame', '2026-12-12T09:00:00Z', {FID: 'A'}),
+    at('Location', '2026-12-12T09:01:00Z', {StarSystem: 'Alpha'}),
+    at('Bounty', '2026-12-12T09:02:00Z', {TotalReward: 1000}),
+    at('LoadGame', '2026-12-12T10:00:00Z', {FID: 'B'}),
+    at('Location', '2026-12-12T10:01:00Z', {StarSystem: 'Beta'}),
+    at('FactionKillBond', '2026-12-12T10:02:00Z', {Reward: 700})
+  ]
+  const combat = deriveOperations(events, null, now).combat
+  assert.deepEqual([combat.recordedBounties, combat.recordedBonds, combat.recordedBountyKills], [0, 700, 0])
+  assert.deepEqual(combat.patrols.map(row => row.system), ['Beta'])
+  assert.equal(combat.recentAwards.length, 1)
+})
