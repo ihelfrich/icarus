@@ -50,4 +50,4 @@ const log=trip();$('history').replaceChildren();for(const j of [...log].reverse(
 }
 async function refresh(){if(loading)return;loading=true;try{const r=await fetch('/cockpit/journey',{cache:'no-store'});if(!r.ok)throw Error('reader');data=await r.json();render()}catch{$('alerts').replaceChildren();const el=document.createElement('div');el.className='alert warning';el.textContent='Journey reader is unavailable. Previously displayed values may be stale; reopen the cockpit if this persists.';$('alerts').append(el)}finally{loading=false}}
 $('refresh').onclick=refresh;refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-</script></html>
+</script><script src="/touch-scale.js"></script></html>
