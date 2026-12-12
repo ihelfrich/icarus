@@ -10,7 +10,7 @@ const list=v=>Array.isArray(v)?v:[];
 const format=v=>n(v)?Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(v):'—';
 const put=(id,s)=>{if(el(id).textContent!==String(s))el(id).textContent=s};
 const set=(tag,s)=>{const e=document.createElement(tag);if(s!==undefined)e.textContent=s;return e};
-let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', plane='3d', selected=null, w=0, h=0;
+let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', userMode=false, plane='3d', selected=null, w=0, h=0, lastDataKey='';
 let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false;
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
@@ -110,7 +110,7 @@ function screen(p){
 }
 function drawSoon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
 function vecPath(arr,color,dash){
- ctx.setLineDash(dash);ctx.strokeStyle=color;ctx.lineWidth=dash.length?1.2:1.75;ctx.beginPath();let started=false;
+ ctx.setLineDash(dash);ctx.strokeStyle=color;ctx.lineWidth=dash.length?1.3:2.5;ctx.beginPath();let started=false;
  for(const row of arr){if(!row){started=false;continue;}const [x,y]=screen(row.p);if(started)ctx.lineTo(x,y);else{ctx.moveTo(x,y);started=true;}}
  ctx.stroke();ctx.setLineDash([]);
 }
@@ -123,35 +123,40 @@ function draw(){
  filterVisible();
  if(fitPending){fit();fitPending=false;}
  const d=canvas.width/w;ctx.setTransform(d,0,0,canvas.height/h,0,0);
- ctx.fillStyle='#071220';ctx.fillRect(0,0,w,h);
- const haze=ctx.createRadialGradient(w*.38,h*.48,10,w*.38,h*.48,Math.max(w,h)*.77);haze.addColorStop(0,'#18304b');haze.addColorStop(.55,'#0d1c32');haze.addColorStop(1,'#071220');ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
- for(let i=0;i<90;i++){const x=((i*179.31+31)%997)/997*w,y=((i*367.79+17)%991)/991*h,r=i%11===0?1.15:.55;ctx.globalAlpha=i%7===0?.28:.13;ctx.fillStyle='#d8efff';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ ctx.fillStyle='#060f1f';ctx.fillRect(0,0,w,h);
+ const haze=ctx.createRadialGradient(w*.41,h*.49,4,w*.41,h*.49,Math.max(w,h)*.8);haze.addColorStop(0,'#244367');haze.addColorStop(.32,'#132c49');haze.addColorStop(.7,'#091b31');haze.addColorStop(1,'#060f1f');ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
+ ctx.save();ctx.translate(w*.48,h*.43);ctx.rotate(-.38);
+ for(let i=0;i<4;i++){ctx.beginPath();ctx.ellipse(0,0,w*(.3+i*.11),h*(.12+i*.08),0,0,Math.PI*2);ctx.strokeStyle=i===0?'#84bfd011':'#8eb3d007';ctx.lineWidth=i===0?27:17;ctx.stroke()}
+ ctx.restore();
+ for(let i=0;i<145;i++){const x=((i*179.31+31)%997)/997*w,y=((i*367.79+17)%991)/991*h,r=i%11===0?1.25:.55;ctx.globalAlpha=i%7===0?.45:.2;ctx.fillStyle=i%9===0?'#ffe0c2':'#c5e9ff';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ ctx.save();ctx.translate(w/2,h/2);for(const radius of [Math.min(w,h)*.22,Math.min(w,h)*.39,Math.min(w,h)*.56]){ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.strokeStyle='#a4d5df13';ctx.lineWidth=1;ctx.stroke()}for(let i=0;i<24;i++){const angle=i*Math.PI/12;ctx.beginPath();ctx.moveTo(Math.cos(angle)*Math.min(w,h)*.42,Math.sin(angle)*Math.min(w,h)*.42);ctx.lineTo(Math.cos(angle)*Math.min(w,h)*.43,Math.sin(angle)*Math.min(w,h)*.43);ctx.strokeStyle='#b4d7e344';ctx.stroke()}ctx.restore();
  const p=10**Math.floor(Math.log10(84/view.s)),step=[1,2,5,10].map(x=>x*p).find(x=>x*view.s>=66);
  const spacing=step*view.s, ox=w/2-view.cx*view.s, oy=h/2+view.cy*view.s;
  const offset=(a,b)=>((a%b)+b)%b;
  ctx.beginPath();
  for(let x=offset(ox,spacing);x<w;x+=spacing){ctx.moveTo(x,0);ctx.lineTo(x,h);}
  for(let y=offset(oy,spacing);y<h;y+=spacing){ctx.moveTo(0,y);ctx.lineTo(w,y);}
- ctx.strokeStyle='#2b435b80';ctx.lineWidth=1;ctx.stroke();
- ctx.strokeStyle='#93b6d138';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
- if(visibleLayer('layerHistory'))vecPath(segments.history,'#b69be49a',[2,6]);
- if(visibleLayer('layerRoute')){ctx.shadowColor='#57dedc88';ctx.shadowBlur=9;vecPath(segments.route,'#57dedc',[]);ctx.shadowBlur=0;}
+ ctx.strokeStyle='#6c9ab019';ctx.lineWidth=1;ctx.stroke();
+ ctx.strokeStyle='#91c4d12a';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
+ if(visibleLayer('layerHistory')){ctx.shadowColor='#bdacffaa';ctx.shadowBlur=15;vecPath(segments.history,'#aa92ebaa',[]);ctx.shadowBlur=0;vecPath(segments.history,'#d0bdff',[]);}
+ if(visibleLayer('layerRoute')){ctx.shadowColor='#69f5edaa';ctx.shadowBlur=18;vecPath(segments.route,'#57deda88',[]);ctx.shadowBlur=0;vecPath(segments.route,'#a0fff4',[]);}
  if(scout?.coordinates&&pos(data.position)){const a=screen(data.position),b=screen(scout.coordinates);ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='#ffdf8d99';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);}
  const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
  points.sort((a,b)=>plane==='3d'?b.depth-a.depth||byPriority(a.row)-byPriority(b.row):byPriority(a.row)-byPriority(b.row));
  for(const o of points){
-  const {row,x,y}=o;const radi=row.current?6:row.key===selected?5:n(row.jump)?4:3;
+  const {row,x,y}=o;const radi=row.current?8:row.key===selected?7:n(row.jump)?5:4;
   const color=row.current?C.current:row.community?C.community:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
-  if(row.key===selected||row.current){ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();}
-  ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?13:5;ctx.beginPath();ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+  if(row.key===selected||row.current||row.community){for(const ring of [radi+8,radi+18]){ctx.beginPath();ctx.arc(x,y,ring,0,Math.PI*2);ctx.strokeStyle=color;ctx.globalAlpha=ring===radi+8 ? .8 : .22;ctx.lineWidth=ring===radi+8 ? 1.6 : 1;ctx.stroke()}ctx.globalAlpha=1;}
+  ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?24:10;ctx.beginPath();ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+  if(row.current){ctx.strokeStyle='#ffffff88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-21,y);ctx.lineTo(x-13,y);ctx.moveTo(x+13,y);ctx.lineTo(x+21,y);ctx.moveTo(x,y-21);ctx.lineTo(x,y-13);ctx.moveTo(x,y+13);ctx.lineTo(x,y+21);ctx.stroke();}
  }
  if(visibleLayer('layerLabels')){
-  const boxes=[];ctx.font='11px system-ui,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#071220';ctx.fillStyle='#e8f5ff';
+  const boxes=[];ctx.font='600 11px system-ui,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#071220';ctx.fillStyle='#e8f5ff';
   const order=[...points].reverse();
-  for(const {row,x,y} of order){const tw=ctx.measureText(row.name).width,left=x+10,top=y-13;
+  for(const {row,x,y} of order){if(!(row.current||row.key===selected||row.community||(mode==='route'&&n(row.jump)&&(row.jump%3===0||row.jump===data.remainingJumps))||(mode==='history'&&row.completed)))continue;const tw=ctx.measureText(row.name).width,left=x+15,top=y-14;
    if(left+tw>w-3||top<2||boxes.some(b=>left<b.r&&left+tw>b.l&&top<b.b&&top+15>b.t))continue;
-   boxes.push({l:left,r:left+tw,t:top,b:top+15});ctx.strokeText(row.name,left,y-3);ctx.fillText(row.name,left,y-3);
+   boxes.push({l:left,r:left+tw,t:top,b:top+15});ctx.strokeText(row.name,left,y-4);ctx.fillText(row.name,left,y-4);
   }
  }
  el('empty').hidden=visible.some(x=>x.p);
@@ -159,11 +164,20 @@ function draw(){
 }
 function update(d){
  data=d;
+ if(!userMode){const next=list(d.route).length?'route':list(d.history).length>=2?'history':'explore';if(next!==mode){mode=next;for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));put('modeLabel',labels[mode]);el('rows').dataset.key='';fitPending=true;}}
  const built=merge(data), newLayout=JSON.stringify([built.model.map(x=>[x.key,x.p,x.current]),built.segments.route.map(x=>x?.key)]);
  if(!layout||(!visible.some(x=>x.p)&&newLayout!==layout))fitPending=true;
  layout=newLayout;model=built.model;segments=built.segments;filterVisible();
  if(!model.some(x=>x.key===selected))selected=model.find(x=>x.current)?.key??null;
- put('system',d.system||'—');put('destination',d.destination||'—');put('jumps',format(d.remainingJumps));put('distance',n(d.remainingDistance)?format(d.remainingDistance)+' ly':'—');
+ put('system',d.system||'—');
+ if(list(d.route).length){
+  put('destination-label','PLOTTED DESTINATION');put('jumps-label','JUMPS REMAINING');put('distance-label','DISTANCE REMAINING');
+  put('destination',d.destination||'—');put('jumps',format(d.remainingJumps));put('distance',n(d.remainingDistance)?format(d.remainingDistance)+' ly':'—');
+ }else{
+  const history=list(d.history),distance=history.reduce((sum,item)=>sum+(n(item.distance)?item.distance:0),0);
+  put('destination-label','FIRST RECORDED SYSTEM');put('jumps-label','ARRIVALS RECORDED');put('distance-label','JOURNAL JUMP DISTANCE');
+  put('destination',history[0]?.system||'—');put('jumps',history.length||'—');put('distance',distance?format(distance)+' ly':'—');
+ }
  const profile=d.routeProfile||{};el('route-insight').hidden=!profile.shortLegProfile;
  if(profile.shortLegProfile)put('route-insight',`Route efficiency: ${format(profile.averageLeg)} ly per jump across ${d.remainingJumps} jumps, versus ${format(profile.maxJumpRange)} ly recorded maximum range. Check Fastest versus Economical in Elite’s Galaxy Map; confirm fuel before changing routes.`);
  renderList();drawSoon();
@@ -214,7 +228,8 @@ async function poll(){
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});
   if(!r.ok)throw Error('Unavailable');
   const d=await r.json();if(!d||Array.isArray(d)||typeof d!=='object'||d.error)throw Error('Invalid telemetry');
-  update(d);
+  const key=JSON.stringify([d.system,d.position,d.destination,d.route,d.history,d.explorer?.systems,d.loaded,d.remainingJumps,d.remainingDistance]);
+  if(key!==lastDataKey){lastDataKey=key;update(d);}
   put('status',d.loaded?'Journal online':'No active session');
   document.querySelector('.signal').classList.toggle('live',Boolean(d.loaded));
  }catch {put('status',layout?'Feed unavailable · last data':'Journal unavailable');document.querySelector('.signal').classList.remove('live');}
@@ -247,7 +262,7 @@ function finish(e){
 canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
 canvas.addEventListener('wheel',e=>{e.preventDefault();const {x,y}=canvasPos(e);zoomAt(Math.exp(Math.max(-1,Math.min(1,-e.deltaY*.002))),x,y);},{passive:false});
 for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>{
- mode=b.dataset.mode;for(const t of document.querySelectorAll('[data-mode]'))t.setAttribute('aria-pressed',String(t===b));
+ userMode=true;mode=b.dataset.mode;for(const t of document.querySelectorAll('[data-mode]'))t.setAttribute('aria-pressed',String(t===b));
  const rows=filterRows();if(!rows.some(x=>x.key===selected))selected=rows[0]?.key??null;
  el('rows').dataset.key='';put('modeLabel',labels[mode]);renderList();fitPending=true;drawSoon();
 });

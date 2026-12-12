@@ -1,8 +1,51 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>System Atlas · Elite Cockpit</title><link rel="stylesheet" href="/system-atlas.css"><script src="/touch-scale.js"></script><script src="/system-atlas.js" defer></script></head>
-<body><main><header class="mast"><div><div class="eyebrow">ELITE COCKPIT / LOCAL CARTOGRAPHY</div><h1>System Atlas<span>.</span></h1><p id="system-name">Waiting for current system</p></div><div class="mast-actions"><a id="back" href="/atlas.html">← Stellar Atlas</a><button id="refresh" type="button">Refresh</button></div></header>
-<div id="notice" class="notice" role="status">Reading recorded body scans…</div>
-<section class="metrics" aria-label="System survey"><div><small>FSS COMPLETION</small><strong id="fss">—</strong></div><div><small>RECORDED BODIES</small><strong id="scanned">—</strong></div><div><small>MAPPED</small><strong id="mapped">—</strong></div><div><small>BIO SIGNALS</small><strong id="bio">—</strong></div></section>
-<div class="workspace"><section class="orrery" aria-label="System composition schematic"><div class="chart-head"><span>ORBITAL SCHEMATIC</span><span>RECORDED BODIES ONLY</span></div><div class="chart"><svg id="system-map" viewBox="0 0 900 560" role="img" aria-label="Schematic of recorded bodies and orbit hierarchy"><defs><radialGradient id="core"><stop stop-color="#fffbd8"/><stop offset=".35" stop-color="#ffe7a4"/><stop offset="1" stop-color="#b7613b"/></radialGradient></defs><g id="drawing"></g></svg><div id="empty" class="empty" hidden>No body scans in the available journals for this system. Use Discovery Scan and FSS in Elite to fill this schematic.</div></div><div class="legend"><span><i class="star"></i>Star</span><span><i class="world"></i>World</span><span><i class="priority"></i>Priority survey</span><span><i class="bio"></i>Biological signals</span></div><p class="method">Orbit rings and marker angles show hierarchy and scan order. They do not show live orbital positions or physical scale. Elite’s System Map remains authoritative for flight.</p></section>
-<aside class="inspector"><div class="eyebrow">SYSTEM REGISTER</div><h2>Known bodies</h2><label for="filter">Filter by name or class</label><input id="filter" type="search" placeholder="Water, terraformable, A 1…"><div id="body-list" class="body-list"></div><div id="body-detail" class="body-detail">Choose a recorded body to inspect its measurements and scan status.</div></aside></div>
-</main></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System Atlas · Elite Cockpit</title>
+<link rel="stylesheet" href="/system-atlas.css">
+<script src="/touch-scale.js"></script>
+<script src="/system-atlas.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="mast">
+    <div class="identity"><div class="eyebrow">ELITE COCKPIT <span>/</span> CARTOGRAPHY 02</div><h1>System <em>Atlas</em><b>.</b></h1><p id="system-name">Waiting for current system</p></div>
+    <div class="mast-actions"><a id="back" href="/atlas.html">← Stellar Atlas</a><button id="refresh" type="button">Refresh telemetry</button></div>
+  </header>
+  <div class="statusline"><span class="status-light" aria-hidden="true"></span><span id="notice" role="status">Reading recorded body scans…</span><span class="status-mode">LIVE JOURNAL / LOCAL DEVICE</span></div>
+  <section class="metrics" aria-label="System survey"><div><small>FSS COVERAGE</small><strong id="fss">—</strong><span>System survey progress</span></div><div><small>BODIES RECORDED</small><strong id="scanned">—</strong><span id="total-bodies">From your local journal</span></div><div><small>SURFACES MAPPED</small><strong id="mapped">—</strong><span>DSS mapping events</span></div><div><small>BIO SIGNALS</small><strong id="bio">—</strong><span>Reported by body scans</span></div></section>
+  <div class="workspace">
+    <section class="orrery" aria-label="System composition schematic">
+      <div class="chart-head"><div><span class="eyebrow">01 / ORBITAL FIELD</span><h2>Where the survey stands</h2></div><span class="chart-source">JOURNAL OBSERVATIONS</span></div>
+      <div class="chart">
+        <div class="chart-label top-left">ORBITAL HIERARCHY <span>·</span> SCHEMATIC</div>
+        <svg id="system-map" viewBox="0 0 1100 650" role="img" aria-label="Interactive schematic of recorded stars, planets and their parent bodies">
+          <defs>
+            <radialGradient id="star-hot"><stop stop-color="#fffdf2"/><stop offset=".2" stop-color="#ffe4a2"/><stop offset=".62" stop-color="#db8a4f"/><stop offset="1" stop-color="#70443d"/></radialGradient>
+            <radialGradient id="star-cool"><stop stop-color="#fff6e9"/><stop offset=".22" stop-color="#ffb595"/><stop offset=".68" stop-color="#bd5b59"/><stop offset="1" stop-color="#50334d"/></radialGradient>
+            <radialGradient id="world-rock" cx="32%" cy="25%"><stop stop-color="#bceef1"/><stop offset=".37" stop-color="#5b9eb3"/><stop offset=".78" stop-color="#294d68"/><stop offset="1" stop-color="#102338"/></radialGradient>
+            <radialGradient id="world-ice" cx="30%" cy="25%"><stop stop-color="#fbfeff"/><stop offset=".4" stop-color="#b1d8e8"/><stop offset="1" stop-color="#3e718d"/></radialGradient>
+            <radialGradient id="world-warm" cx="30%" cy="25%"><stop stop-color="#ffe6ba"/><stop offset=".4" stop-color="#cc9275"/><stop offset="1" stop-color="#704c58"/></radialGradient>
+            <radialGradient id="world-bio" cx="30%" cy="25%"><stop stop-color="#dff7cf"/><stop offset=".45" stop-color="#72b59c"/><stop offset="1" stop-color="#276071"/></radialGradient>
+            <filter id="star-glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="9"/></filter>
+          </defs>
+          <g id="drawing"></g>
+        </svg>
+        <div id="empty" class="empty" hidden><strong>The chart is waiting for your first scan.</strong><span>Use Discovery Scan and FSS in Elite; recorded bodies appear here as the journal updates.</span></div>
+        <div class="chart-label bottom-right" id="field-count">0 BODIES RESOLVED</div>
+      </div>
+      <div class="chart-bottom"><div class="legend"><span><i class="star"></i>Star</span><span><i class="world"></i>Planet</span><span><i class="priority"></i>Survey priority</span><span><i class="community"></i>Community report</span></div><p class="method">Rings show parent relationships and scan order, not live orbital positions or physical scale. Use Elite’s System Map for flight.</p></div>
+    </section>
+    <aside class="inspector">
+      <div class="inspector-head"><div class="eyebrow">02 / OBJECT REGISTER</div><h2>Celestial bodies</h2><p>Tap a marker or select a body to inspect its record.</p></div>
+      <div class="community"><div class="community-top"><span class="eyebrow">COMMUNITY LAYER</span><button id="community-load" type="button">Load reports ↗</button></div><p id="community-status" role="status">Optional EDSM body reports. Only this system name is sent when you ask. Reports are separate from your scans.</p></div>
+      <label for="filter">FILTER THE REGISTER</label><input id="filter" type="search" placeholder="Name, class, terraformable…">
+      <div id="body-list" class="body-list"></div>
+      <div id="body-detail" class="body-detail">Choose a body to inspect its measurements and scan status.</div>
+    </aside>
+  </div>
+</main>
+</body>
+</html>
