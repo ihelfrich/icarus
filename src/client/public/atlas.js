@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const el=id=>document.getElementById(id), canvas=el('map'), ctx=canvas.getContext('2d');
-const planes={xz:[0,2,'X/Z • GALACTIC PLANE'],xy:[0,1,'X/Y • VERTICAL PROFILE'],yz:[1,2,'Y/Z • SIDE PROFILE']};
+const planes={'3d':[-1,-1,'3D • DRAG TO ROTATE'],xz:[0,2,'X/Z • GALACTIC PLANE'],xy:[0,1,'X/Y • VERTICAL PROFILE'],yz:[1,2,'Y/Z • SIDE PROFILE']};
 const labels={route:'FLIGHT PLAN',history:'FLIGHT RECORD',explore:'EXPLORATION SURVEY'};
 const C={route:'#6eeee9',history:'#c6abff',fuel:'#acd992',survey:'#ffbe76',current:'#ffffff',community:'#ffdf8d'};
 const n=(v)=>typeof v==='number'&&Number.isFinite(v);
@@ -10,13 +10,13 @@ const list=v=>Array.isArray(v)?v:[];
 const format=v=>n(v)?Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(v):'—';
 const put=(id,s)=>{if(el(id).textContent!==String(s))el(id).textContent=s};
 const set=(tag,s)=>{const e=document.createElement(tag);if(s!==undefined)e.textContent=s;return e};
-let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', plane='xz', selected=null, w=0, h=0;
+let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route', plane='3d', selected=null, w=0, h=0;
 let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false;
-let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1}, timed=null, layout='';
+let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
 const endpoint = new URLSearchParams(location.search).get('surface')==='touch' ? '/api/journey' : '/cockpit/journey';
-if(endpoint.startsWith('/api/')){el('orbits').href='/';el('orbits').textContent='Back to Touch Deck';}
+if(endpoint.startsWith('/api/')){el('orbits').href='/system-atlas.html?surface=touch';}
 function merge(d){
  const systems=new Map(), routes=[], history=[];
  const add=(name,p,props)=>{
@@ -87,16 +87,25 @@ function renderList(){
 function fit(){
  const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)||x.community):mode==='history'?(x.current||x.completed):!!x.survey));
  const pool=(pts.length?pts:visible.filter(x=>x.p));
- if(!pool.length){view={cx:0,cy:0,s:1};return;}
+ if(!pool.length){view.cx=0;view.cy=0;view.s=1;view.center3=[0,0,0];return;}
+ if(plane==='3d'){
+  view.center3=[0,1,2].map(i=>(Math.min(...pool.map(x=>x.p[i]))+Math.max(...pool.map(x=>x.p[i])))/2);
+  const rotated=pool.map(x=>project3(x.p));const xs=rotated.map(x=>x[0]),ys=rotated.map(x=>x[1]);
+  view.cx=(Math.min(...xs)+Math.max(...xs))/2;view.cy=(Math.min(...ys)+Math.max(...ys))/2;
+  view.depth=Math.max(80,Math.hypot(...[0,1,2].map(i=>Math.max(...pool.map(x=>x.p[i]))-Math.min(...pool.map(x=>x.p[i]))))*2);
+  view.s=Math.min(Math.max(1,w-138)/Math.max(2,Math.max(...xs)-Math.min(...xs)),Math.max(1,h-135)/Math.max(2,Math.max(...ys)-Math.min(...ys)),40);return;
+ }
  const [a,b]=planes[plane],xs=pool.map(x=>x.p[a]),ys=pool.map(x=>x.p[b]);
  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
- view={cx:(maxX+minX)/2,cy:(maxY+minY)/2,s:Math.min(Math.max(1,w-138)/Math.max(2,maxX-minX),Math.max(1,h-135)/Math.max(2,maxY-minY),40)};
+ view.cx=(maxX+minX)/2;view.cy=(maxY+minY)/2;view.s=Math.min(Math.max(1,w-138)/Math.max(2,maxX-minX),Math.max(1,h-135)/Math.max(2,maxY-minY),40);
 }
 function zoomAt(mult,x=w/2,y=h/2){
  const s=Math.min(240,Math.max(.001,view.s*mult)),scale=1/view.s-1/s;
  view.cx+=(x-w/2)*scale;view.cy-=(y-h/2)*scale;view.s=s;fitPending=false;drawSoon();
 }
+function project3(p){const dx=p[0]-view.center3[0],dy=p[1]-view.center3[1],dz=p[2]-view.center3[2],cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),x=dx*cy-dz*sy,z=dx*sy+dz*cy;return [x,dy*cp-z*sp,dy*sp+z*cp]}
 function screen(p){
+ if(plane==='3d'){const [x,y,z]=project3(p),perspective=Math.max(.65,Math.min(1.5,1/(1+z/view.depth)));return [w/2+(x-view.cx)*view.s*perspective,h/2-(y-view.cy)*view.s*perspective]}
  const [a,b]=planes[plane];return [w/2+(p[a]-view.cx)*view.s,h/2-(p[b]-view.cy)*view.s];
 }
 function drawSoon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
@@ -116,6 +125,7 @@ function draw(){
  const d=canvas.width/w;ctx.setTransform(d,0,0,canvas.height/h,0,0);
  ctx.fillStyle='#071220';ctx.fillRect(0,0,w,h);
  const haze=ctx.createRadialGradient(w*.38,h*.48,10,w*.38,h*.48,Math.max(w,h)*.77);haze.addColorStop(0,'#18304b');haze.addColorStop(.55,'#0d1c32');haze.addColorStop(1,'#071220');ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
+ for(let i=0;i<90;i++){const x=((i*179.31+31)%997)/997*w,y=((i*367.79+17)%991)/991*h,r=i%11===0?1.15:.55;ctx.globalAlpha=i%7===0?.28:.13;ctx.fillStyle='#d8efff';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
  const p=10**Math.floor(Math.log10(84/view.s)),step=[1,2,5,10].map(x=>x*p).find(x=>x*view.s>=66);
  const spacing=step*view.s, ox=w/2-view.cx*view.s, oy=h/2+view.cy*view.s;
  const offset=(a,b)=>((a%b)+b)%b;
@@ -125,16 +135,16 @@ function draw(){
  ctx.strokeStyle='#2b435b80';ctx.lineWidth=1;ctx.stroke();
  ctx.strokeStyle='#93b6d138';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
  if(visibleLayer('layerHistory'))vecPath(segments.history,'#b69be49a',[2,6]);
- if(visibleLayer('layerRoute'))vecPath(segments.route,'#57dedc',[]);
+ if(visibleLayer('layerRoute')){ctx.shadowColor='#57dedc88';ctx.shadowBlur=9;vecPath(segments.route,'#57dedc',[]);ctx.shadowBlur=0;}
  if(scout?.coordinates&&pos(data.position)){const a=screen(data.position),b=screen(scout.coordinates);ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='#ffdf8d99';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);}
  const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:1;
- points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
- points.sort((a,b)=>byPriority(a.row)-byPriority(b.row));
+ points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
+ points.sort((a,b)=>plane==='3d'?b.depth-a.depth||byPriority(a.row)-byPriority(b.row):byPriority(a.row)-byPriority(b.row));
  for(const o of points){
   const {row,x,y}=o;const radi=row.current?6:row.key===selected?5:n(row.jump)?4:3;
   const color=row.current?C.current:row.community?C.community:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
   if(row.key===selected||row.current){ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();}
-  ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?13:5;ctx.beginPath();ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
  }
  if(visibleLayer('layerLabels')){
   const boxes=[];ctx.font='11px system-ui,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#071220';ctx.fillStyle='#e8f5ff';
@@ -154,6 +164,8 @@ function update(d){
  layout=newLayout;model=built.model;segments=built.segments;filterVisible();
  if(!model.some(x=>x.key===selected))selected=model.find(x=>x.current)?.key??null;
  put('system',d.system||'—');put('destination',d.destination||'—');put('jumps',format(d.remainingJumps));put('distance',n(d.remainingDistance)?format(d.remainingDistance)+' ly':'—');
+ const profile=d.routeProfile||{};el('route-insight').hidden=!profile.shortLegProfile;
+ if(profile.shortLegProfile)put('route-insight',`Route efficiency: ${format(profile.averageLeg)} ly per jump across ${d.remainingJumps} jumps, versus ${format(profile.maxJumpRange)} ly recorded maximum range. Check Fastest versus Economical in Elite’s Galaxy Map; confirm fuel before changing routes.`);
  renderList();drawSoon();
 }
 const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
@@ -220,7 +232,8 @@ canvas.addEventListener('pointermove',e=>{
   const oldDistance=Math.hypot(before.x-other.x,before.y-other.y),newDistance=Math.hypot(next.x-other.x,next.y-other.y);
   if(oldDistance>2)zoomAt(newDistance/oldDistance,(other.x+before.x)/2,(other.y+before.y)/2);
   view.cx-=dx/2/view.s;view.cy+=dy/2/view.s;
- }else{view.cx-=dx/view.s;view.cy+=dy/view.s;}
+ }else if(plane==='3d'){view.yaw+=dx*.006;view.pitch=Math.max(-1.35,Math.min(1.35,view.pitch+dy*.006));}
+ else{view.cx-=dx/view.s;view.cy+=dy/view.s;}
  pointers.set(e.pointerId,next);fitPending=false;drawSoon();
 });
 function finish(e){

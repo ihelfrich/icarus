@@ -54,6 +54,9 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
     var touchToken: String?
     var touchMenu: NSMenu!
     private let panelAssignmentKey = "EliteCockpit.displayPanelAssignments.v1"
+    private let textScaleKey = "EliteCockpit.textScale.v1"
+    private var textScale: Double = 1.0
+    private var viewMenu: NSMenu!
     private var displayAssignments: [String: DisplayPanelAssignment] = [:]
     private var displayWindows: [String: DisplayPanelWindow] = [:]
     private var serviceReady = false
@@ -71,11 +74,18 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         let displayItem = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
         displayItem.submenu = displayMenu
         menu.addItem(displayItem)
+        viewMenu = NSMenu(title: "View")
+        let viewItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
+        viewItem.submenu = viewMenu
+        menu.addItem(viewItem)
         touchMenu = NSMenu(title: "iPad Touch")
         let touchItem = NSMenuItem(title: "iPad Touch", action: nil, keyEquivalent: "")
         touchItem.submenu = touchMenu
         menu.addItem(touchItem)
         NSApp.mainMenu = menu
+        let savedScale = UserDefaults.standard.double(forKey: textScaleKey)
+        textScale = savedScale >= 0.8 && savedScale <= 1.8 ? savedScale : 1.0
+        rebuildViewMenu()
         restoreDisplayAssignments()
         rebuildDisplayMenu()
         rebuildTouchMenu()
@@ -227,6 +237,28 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         toggle.target = self
         displayMenu.addItem(toggle)
     }
+    private func rebuildViewMenu() {
+        viewMenu.removeAllItems()
+        let larger = viewMenu.addItem(withTitle: "Larger Text", action: #selector(largerText), keyEquivalent: "+")
+        larger.target = self; larger.keyEquivalentModifierMask = [.command]
+        let smaller = viewMenu.addItem(withTitle: "Smaller Text", action: #selector(smallerText), keyEquivalent: "-")
+        smaller.target = self; smaller.keyEquivalentModifierMask = [.command]
+        let reset = viewMenu.addItem(withTitle: "Reset Text Size", action: #selector(resetTextSize), keyEquivalent: "0")
+        reset.target = self; reset.keyEquivalentModifierMask = [.command]
+        viewMenu.addItem(NSMenuItem.separator())
+        let current = viewMenu.addItem(withTitle: "Current Size: \(Int((textScale * 100).rounded()))%", action: nil, keyEquivalent: "")
+        current.isEnabled = false
+    }
+    private func setTextScale(_ value: Double) {
+        textScale = min(1.8, max(0.8, (value * 10).rounded() / 10))
+        UserDefaults.standard.set(textScale, forKey: textScaleKey)
+        for view in views.values { view.pageZoom = textScale }
+        for panel in displayWindows.values { panel.content.pageZoom = textScale }
+        rebuildViewMenu()
+    }
+    @objc private func largerText() { setTextScale(textScale + 0.1) }
+    @objc private func smallerText() { setTextScale(textScale - 0.1) }
+    @objc private func resetTextSize() { setTextScale(1.0) }
     func rebuildTouchMenu() {
         touchMenu.removeAllItems()
         let running = touchService?.isRunning == true
@@ -435,6 +467,7 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
                 if detached.window?.screen != screen { detached.window?.setFrame(frame, display: true) }
             } else {
                 detached = DisplayPanelWindow(frame: frame, names: panelNames)
+                detached.content.pageZoom = textScale
                 detached.window?.setFrame(frame, display: true)
                 detached.window?.delegate = self
                 detached.picker.target = self
@@ -497,7 +530,7 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         styleRail()
         for view in views.values { view.isHidden = true }
         if let existing = views[index] { web = existing; existing.isHidden = false; return }
-        let view = WKWebView(); view.navigationDelegate = self; view.translatesAutoresizingMaskIntoConstraints = false
+        let view = WKWebView(); view.navigationDelegate = self; view.translatesAutoresizingMaskIntoConstraints = false; view.pageZoom = textScale
         webHost.addSubview(view)
         NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: webHost.topAnchor),view.bottomAnchor.constraint(equalTo: webHost.bottomAnchor),view.leadingAnchor.constraint(equalTo: webHost.leadingAnchor),view.trailingAnchor.constraint(equalTo: webHost.trailingAnchor)])
         views[index] = view; web = view

@@ -153,6 +153,14 @@ if (DEVELOPMENT) {
     } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Ship readout unavailable'})) }
   }
   const edsmLookup = require('./edsm').createLookup()
+  const edsmBodiesLookup = require('./edsm-bodies').createLookup()
+  const edsmBodiesHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/edsm-bodies') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { const name = new URL(req.url, 'http://127.0.0.1').searchParams.get('name'); res.end(JSON.stringify(await edsmBodiesLookup(name))) }
+    catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Community body data unavailable'})) }
+  }
   const nearestPortLookup = require('./nearest-port').createLookup()
   const nearestPortHandler = async (req, res, next) => {
     if (req.url.split('?')[0] !== '/cockpit/nearest-port') return next()
@@ -176,7 +184,12 @@ if (DEVELOPMENT) {
     try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; res.end(JSON.stringify(await tradeLookup(Object.fromEntries(q)))) }
     catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Trade scout unavailable'})) }
   }
-  const webServer = connect().use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(nearestPortHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const legacyMapRedirect = (req, res, next) => {
+    if (req.url.split('?')[0] !== '/nav/map') return next()
+    res.writeHead(302, {Location: '/system-atlas.html', 'Cache-Control': 'no-store'})
+    res.end()
+  }
+  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(edsmBodiesHandler).use(nearestPortHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

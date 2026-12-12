@@ -22,15 +22,20 @@ const routes = new Map([
   ['/api/economy', '/cockpit/economy'],
   ['/api/controls', '/cockpit/controls'],
   ['/api/edsm', '/cockpit/edsm'],
+  ['/api/edsm-bodies', '/cockpit/edsm-bodies'],
   ['/api/nearest-port', '/cockpit/nearest-port']
 ])
 const files = new Map([
   ['/', ['touch.html', 'text/html; charset=utf-8']],
   ['/touch.css', ['touch.css', 'text/css; charset=utf-8']],
   ['/touch.js', ['touch.js', 'application/javascript; charset=utf-8']],
+  ['/touch-scale.js', ['touch-scale.js', 'application/javascript; charset=utf-8']],
   ['/atlas.html', ['atlas.html', 'text/html; charset=utf-8']],
   ['/atlas.css', ['atlas.css', 'text/css; charset=utf-8']],
   ['/atlas.js', ['atlas.js', 'application/javascript; charset=utf-8']],
+  ['/system-atlas.html', ['system-atlas.html', 'text/html; charset=utf-8']],
+  ['/system-atlas.css', ['system-atlas.css', 'text/css; charset=utf-8']],
+  ['/system-atlas.js', ['system-atlas.js', 'application/javascript; charset=utf-8']],
   ['/flightdeck.css', ['flightdeck.css', 'text/css; charset=utf-8']],
   ['/flightdeck-fonts.css', ['flightdeck-fonts.css', 'text/css; charset=utf-8']],
   ['/ship-systems.html', ['ship-systems.html', 'text/html; charset=utf-8']],
@@ -81,8 +86,8 @@ async function serve(req, res, token) {
   if (routes.has(pathname)) {
     try {
       const params = new URL(req.url, `http://${expectedHost}`).searchParams
-      const query = pathname === '/api/edsm' ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : ''
-      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/nearest-port'].includes(pathname) ? 10000 : 3000), headers:{Accept:'application/json'}})
+      const query = ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : ''
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/edsm-bodies','/api/nearest-port'].includes(pathname) ? 10000 : 3000), headers:{Accept:'application/json'}})
       if (!response.ok) throw Error('upstream')
       const length = Number(response.headers.get('content-length'))
       if (length > 2_000_000) throw Error('large')

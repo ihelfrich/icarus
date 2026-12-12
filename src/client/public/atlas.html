@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stellar Atlas · Elite Cockpit</title>
 <link rel="stylesheet" href="/atlas.css">
+<script src="/touch-scale.js"></script>
 <script src="/atlas.js" defer></script>
 </head>
 <body>
@@ -19,6 +20,7 @@
     <div><small>JUMPS REMAINING</small><strong id="jumps">—</strong></div>
     <div><small>DISTANCE REMAINING</small><strong id="distance">—</strong></div>
   </section>
+  <div id="route-insight" class="route-insight" hidden></div>
   <div class="workspace">
     <section class="plot" aria-label="Galaxy coordinates">
       <div class="bar">
@@ -28,14 +30,15 @@
           <button type="button" data-mode="explore" aria-pressed="false">Survey</button>
         </div>
         <div class="control-group" role="group" aria-label="Map projection">
-          <button type="button" data-plane="xz" aria-pressed="true">X/Z</button>
+          <button type="button" data-plane="3d" aria-pressed="true">3D</button>
+          <button type="button" data-plane="xz" aria-pressed="false">X/Z</button>
           <button type="button" data-plane="xy" aria-pressed="false">X/Y</button>
           <button type="button" data-plane="yz" aria-pressed="false">Y/Z</button>
         </div>
       </div>
       <div class="field">
         <canvas id="map" aria-label="Interactive journal map. Select any system using the Systems list."></canvas>
-        <div class="badge" id="axes">X/Z • GALACTIC PLANE</div>
+        <div class="badge" id="axes">3D • DRAG TO ROTATE</div>
         <div class="map-controls" role="group" aria-label="Zoom and fit">
           <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
           <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
@@ -63,7 +66,7 @@
       <section id="details" class="details" aria-label="Selected system"></section>
     </aside>
   </div>
-  <footer><span>Recorded systems and an optional EDSM destination preview. Plot the actual route in Elite.</span><a id="orbits" href="/nav/map">Local orbital map ↗</a></footer>
+  <footer><span>Recorded systems and an optional EDSM destination preview. Plot the actual route in Elite.</span><a id="orbits" href="/system-atlas.html">Open System Atlas ↗</a></footer>
 </main>
 </body>
 </html>

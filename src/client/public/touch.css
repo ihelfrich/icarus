@@ -6,3 +6,4 @@
 .atlas-entry{margin:0 0 14px}
 .atlas-entry a{display:inline-flex;min-height:44px;align-items:center;gap:.5em;border:1px solid #4b8992;border-radius:6px;background:#143444;color:#bff9f7;padding:0 12px;text-decoration:none;touch-action:manipulation}
 .atlas-entry a:focus-visible{outline:2px solid #ffbe76;outline-offset:2px}
+.mast-tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.text-size{display:flex;align-items:center;gap:5px;border:1px solid #3e6772;border-radius:6px;padding:3px;background:#0a2531}.text-size button{min-width:38px;min-height:38px;border:0;background:#173e4b;color:#d3fcf6;font-weight:700}.text-size span{min-width:42px;text-align:center;color:#a8d2d8;font:11px ui-monospace,monospace}@media(max-width:680px){.mast-tools{margin-top:12px}.mast{display:block}}
