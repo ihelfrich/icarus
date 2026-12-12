@@ -222,12 +222,13 @@ if (DEVELOPMENT) {
       const q = Object.fromEntries(new URL(req.url, 'http://127.0.0.1').searchParams)
       const cargo = Number(q.cargo ?? 12)
       const pad = Number(q.pad ?? 2)
-      rankTradeCorridors([], [], cargo, pad)
+      const rank = q.rank ?? 'gross'
+      rankTradeCorridors([], [], cargo, pad, rank)
       const [buyers, sellers] = await Promise.all([
         corridorImports({...q, side: 'imports'}),
         corridorExports({...q, side: 'exports'})
       ])
-      const ranked = rankTradeCorridors(buyers.offers, sellers.offers, cargo, pad)
+      const ranked = rankTradeCorridors(buyers.offers, sellers.offers, cargo, pad, rank)
       res.end(JSON.stringify({system: buyers.system, commodity: buyers.commodity, cargo, requiredPad: pad, checkedAt: new Date().toISOString(), buyerReports: buyers.offers.length, sellerReports: sellers.offers.length, buyerTruncated: buyers.truncated, sellerTruncated: sellers.truncated, offers: {buyers: buyers.offers, sellers: sellers.offers}, source: buyers.source, ...ranked, notice: 'Gross report spread is not a guaranteed profit. Confirm prices, available quantity, route, fuel, pad and legality in Elite.'}))
     } catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error: e.message || 'Trade corridors unavailable'})) }
   }

@@ -343,13 +343,14 @@ function selectCorridor(pair,card,focusBuyer=false){
 }
 function renderCorridors(result){
  const box=el('corridor-results');box.replaceChildren();el('market-results').replaceChildren();
- put('market-status',`${result.sellerReports} reported sellers and ${result.buyerReports} buyers · ${result.candidatePairs} positive quoted spreads with ${['','small','medium','large'][result.requiredPad]} pad access near ${marketQuery.origin} · checked ${new Date(result.checkedAt).toLocaleString()}. ${result.buyerTruncated||result.sellerTruncated?'Source lists capped at 100 price-ranked reports per side. ':''}${result.truncated?'Showing the top 30 by gross at '+result.cargo+' t. ':''}Verify both quotes in Elite.`);
+ const rankLabel={gross:'quoted gross spread',return:'quoted return on purchase capital',distance:'shortest direct path from origin',freshness:'newest older quote'}[result.rank]||'quoted gross spread';
+ put('market-status',`${result.sellerReports} reported sellers and ${result.buyerReports} buyers · ${result.candidatePairs} positive quoted spreads with ${['','small','medium','large'][result.requiredPad]} pad access near ${marketQuery.origin} · ranked by ${rankLabel} · checked ${new Date(result.checkedAt).toLocaleString()}. ${result.buyerTruncated||result.sellerTruncated?'Source lists capped at 100 price-ranked reports per side. ':''}${result.truncated?'Showing the top 30 at '+result.cargo+' t. ':''}Direct distances are straight-line guides, not route time. Verify both quotes in Elite.`);
  if(!corridors.length){box.append(set('p','No positive spread with mapped coordinates met these filters. Try another commodity, radius, report age or planning cargo.'));return;}
  for(const pair of corridors.slice(0,10)){
   const card=set('section');card.className='corridor-card';card.setAttribute('aria-current',String(pair===selectedCorridor));
   const pick=set('button');pick.type='button';pick.setAttribute('aria-label',`Inspect ${pair.seller.station} to ${pair.buyer.station} trade corridor`);
   const route=set('span');route.className='corridor-route';const sell=set('span',pair.seller.station);sell.className='sell';const buy=set('span',pair.buyer.station);buy.className='buy';route.append(sell,set('i','→'),buy);
-  const math=set('span');math.className='corridor-math';math.append(set('span',`${format(pair.spread)} cr/t spread`),set('strong',`${format(pair.gross)} cr gross`),set('span',`${format(pair.tonnes)} t planned`),set('span',`${format(pair.betweenLy)} ly direct leg`),set('span',`${format(pair.capital)} cr buy cost`),set('span',`${format(pair.returnPct)}% quoted return`));
+  const math=set('span');math.className='corridor-math';math.append(set('span',`${format(pair.spread)} cr/t spread`),set('strong',`${format(pair.gross)} cr gross`),set('span',`${format(pair.tonnes)} t planned`),set('span',pair.directPathLy==null?`${format(pair.betweenLy)} ly seller → buyer`:`${format(pair.directPathLy)} ly direct path`),set('span',`${format(pair.capital)} cr buy cost`),set('span',`${format(pair.returnPct)}% quoted return`));
   const padName=pad=>['?','S','M','L'][pad]||'?';
   const note=set('span',`${pair.seller.system} → ${pair.buyer.system} · pads ${padName(pair.seller.pad)} / ${padName(pair.buyer.pad)} · reports ${reportAge(pair.seller.updatedAt)} / ${reportAge(pair.buyer.updatedAt)}`);note.className='corridor-note';pick.append(route,math,note);
   pick.addEventListener('click',()=>selectCorridor(pair,card));
@@ -379,12 +380,12 @@ async function findMarket(){
  finally{marketBusy=false;el('market-find').disabled=false;}
 }
 async function findCorridors(){
- const system=data.system,commodity=el('market-commodity').value.trim(),radius=el('market-radius').value,days=el('market-days').value,volume=Number(el('market-volume').value),cargo=Number(el('corridor-cargo').value),pad=Number(el('corridor-pad').value);
+ const system=data.system,commodity=el('market-commodity').value.trim(),radius=el('market-radius').value,days=el('market-days').value,volume=Number(el('market-volume').value),cargo=Number(el('corridor-cargo').value),pad=Number(el('corridor-pad').value),rank=el('corridor-rank').value;
  if(!system||!commodity){put('market-status','A recorded origin system and commodity are required.');return;}
  if(!Number.isInteger(volume)||volume<1||volume>100000||!Number.isInteger(cargo)||cargo<1||cargo>1000||![1,2,3].includes(pad)){put('market-status','Enter 1–100,000 tonnes minimum volume, 1–1,000 tonnes cargo and a required pad.');return;}
  if(corridorBusy||marketBusy)return;corridorBusy=true;el('corridor-find').disabled=true;put('market-status',`Comparing nearby ${commodity} sellers and buyers…`);
  try{
-  const q=new URLSearchParams({system,commodity,radius,days,volume:String(volume),cargo:String(cargo),pad:String(pad)});
+  const q=new URLSearchParams({system,commodity,radius,days,volume:String(volume),cargo:String(cargo),pad:String(pad),rank});
   const response=await fetch(`${remotePath('trade-corridors')}?${q}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Trade comparison unavailable');
   if(system!==data.system){put('market-status','Your journal system changed during the comparison. Load again for the new position.');return;}
