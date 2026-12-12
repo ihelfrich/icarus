@@ -40,10 +40,13 @@
     if (!field.value || field.value === autoOrigin) { field.value = system; autoOrigin = system }
   }
   function setShipCapacity(state) {
-    const capacity = state.cargoCapacity, used = state.status?.Cargo
-    if (!Number.isFinite(capacity) || capacity <= 0) { $('run-capacity').textContent = 'Ship cargo capacity unavailable'; return }
-    $('run-capacity').textContent = `${fmt(capacity)} t ship capacity${Number.isFinite(used) ? ` · ${fmt(Math.max(0, capacity - used))} t free in last status` : ''}`
-    if (!runTouched && $('run-tons').value !== String(capacity)) { $('run-tons').value = String(capacity); $('run-tons').dispatchEvent(new Event('input')) }
+    const capacity = state?.cargoCapacity, used = state?.status?.Cargo
+    const live = state?.sessionLoaded === true
+    const free = live && Number.isFinite(capacity) && Number.isFinite(used) ? Math.max(0, capacity - used) : null
+    window.dispatchEvent(new CustomEvent('elite:ship-capacity', {detail: {capacity: Number.isFinite(capacity) ? capacity : null, free, live}}))
+    if (!Number.isFinite(capacity) || capacity <= 0) { $('run-capacity').textContent = 'Ship cargo capacity unavailable; enter a planned amount'; return }
+    $('run-capacity').textContent = !live ? `Last recorded ${fmt(capacity)} t capacity · Elite offline; enter planned cargo` : free === null ? `${fmt(capacity)} t capacity · occupied space unavailable` : `${fmt(free)} t free of ${fmt(capacity)} t · live status`
+    if (free > 0 && !runTouched && $('run-tons').value !== String(free)) { $('run-tons').value = String(free); $('run-tons').dispatchEvent(new Event('input')) }
   }
   function renderContours(items) {
     const candidates = items.filter(item => item.stock >= 100 && item.buy > 0 && item.mean > item.buy)
@@ -106,7 +109,7 @@
         fetch('/cockpit/state', {cache: 'no-store', signal: AbortSignal.timeout(5000)}).then(response => { if (!response.ok) throw Error('Position unavailable'); return response.json() })
       ])
       if (stateResult.status === 'fulfilled') { currentSystem = stateResult.value.system || ''; setOrigin(currentSystem); setShipCapacity(stateResult.value) }
-      else currentSystem = ''
+      else { currentSystem = ''; setShipCapacity(null) }
       if (stateResult.status !== 'fulfilled' && marketResult.status === 'fulfilled') setOrigin(marketResult.value.system)
       if (marketResult.status === 'fulfilled') renderMarket(marketResult.value)
       else $('notice').textContent = 'Local station export unavailable. Community search remains available.'

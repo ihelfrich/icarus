@@ -6,6 +6,7 @@
   let market = null
   let reports = null
   let selected = ''
+  let shipSpace = null
 
   function availableItems() {
     return market && market.available ? market.items.filter(x => x.buy > 0 && x.stock > 0) : []
@@ -42,9 +43,11 @@
     el('run-decision').hidden = true
     if (!market) return message('Open a commodity market in Elite to load your station’s purchase price.')
     if (!local) return message('Choose a commodity available for purchase at this station.')
-    if (!reports || reports.side !== 'imports' || key(reports.commodity) !== key(commodity) || key(reports.system) !== key(market.system)) return message('Compare nearby buyers to see reported gross spreads.')
     const tons = Number(el('run-tons').value)
     if (!Number.isInteger(tons) || tons < 1 || tons > 100000) return message('Enter planned cargo between 1 and 100,000 tonnes.')
+    if (shipSpace?.live && shipSpace.free !== null && tons > shipSpace.free) return message(`${money(tons)} t exceeds the ${money(shipSpace.free)} t free in the latest live ship status. Adjust planned cargo before comparing buyers.`)
+    if (shipSpace?.live && shipSpace.free === null && shipSpace.capacity !== null && tons > shipSpace.capacity) return message(`${money(tons)} t exceeds the ship’s ${money(shipSpace.capacity)} t recorded capacity. Adjust planned cargo before comparing buyers.`)
+    if (!reports || reports.side !== 'imports' || key(reports.commodity) !== key(commodity) || key(reports.system) !== key(market.system)) return message('Compare nearby buyers to see reported gross spreads.')
     const pad = Number(el('scout-pad').value)
     const order = el('run-order').value
     const ranked = window.EliteTradeRun.rank(local, reports.offers, tons, pad, order)
@@ -97,6 +100,7 @@
   el('run-order').addEventListener('change', render)
   el('scout-pad').addEventListener('change', render)
   window.addEventListener('elite:local-market', e => chooseMarket(e.detail))
+  window.addEventListener('elite:ship-capacity', e => { shipSpace = e.detail; render() })
   window.addEventListener('elite:trade-scout-result', e => { reports = e.detail; render() })
   window.addEventListener('elite:trade-scout-error', e => message(`Buyer reports unavailable: ${e.detail}. No spread inferred.`))
 })()
