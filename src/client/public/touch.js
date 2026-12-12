@@ -9,6 +9,7 @@
   const last = {}
   const cache = {}
   let mode = 'helm'
+  let tradePage = 0
   let busy = false
   let economyBusy = false
   function setMode(next) {
@@ -74,11 +75,16 @@
     put('trade-station', d.available ? d.station : null)
     put('trade-system', d.available ? d.system : 'Open a station commodity market in Elite')
     const box = $('trade-list'); box.replaceChildren()
-    if (!d.available) { const p = document.createElement('p'); p.textContent = d.reason || 'No readable market export.'; box.append(p); $('notice').textContent = 'The local station market has not been exported yet.'; return }
+    if (!d.available) { const p = document.createElement('p'); p.textContent = d.reason || 'No readable market export.'; box.append(p); $('trade-page').textContent = '0 / 0'; $('trade-prev').disabled = true; $('trade-next').disabled = true; $('notice').textContent = 'The local station market has not been exported yet.'; return }
     const query = $('trade-filter').value.trim().toLowerCase()
-    const items = (d.items || []).filter(x => (x.name + ' ' + x.category).toLowerCase().includes(query)).slice(0, 80)
+    const items = (d.items || []).filter(x => (x.name + ' ' + x.category).toLowerCase().includes(query))
+    const pages = Math.max(1, Math.ceil(items.length / 24))
+    tradePage = Math.min(tradePage, pages - 1)
+    $('trade-page').textContent = items.length ? `${tradePage + 1} / ${pages} · ${items.length} goods` : '0 / 0'
+    $('trade-prev').disabled = tradePage === 0
+    $('trade-next').disabled = !items.length || tradePage >= pages - 1
     if (!items.length) { const p = document.createElement('p'); p.textContent = 'No commodities match.'; box.append(p) }
-    for (const x of items) {
+    for (const x of items.slice(tradePage * 24, (tradePage + 1) * 24)) {
       const row = document.createElement('div'); row.className = 'item'
       const name = document.createElement('div'); const strong = document.createElement('strong'); strong.textContent = x.name; const small = document.createElement('small'); small.textContent = x.category || 'Commodity'; name.append(strong, small); row.append(name)
       for (const [label, value] of [['BUY',x.buy],['SELL',x.sell],['STOCK',x.stock]]) { const span = document.createElement('span'); const em = document.createElement('em'); em.textContent = label; span.append(em, document.createTextNode(fmt(value))); row.append(span) }
@@ -172,7 +178,9 @@
     } finally { busy = false }
   }
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)))
-  $('trade-filter').addEventListener('input', () => { if (cache.trade) renderTrade(cache.trade) })
+  $('trade-filter').addEventListener('input', () => { tradePage = 0; if (cache.trade) renderTrade(cache.trade) })
+  $('trade-prev').addEventListener('click', () => { if (tradePage > 0 && cache.trade) { tradePage--; renderTrade(cache.trade) } })
+  $('trade-next').addEventListener('click', () => { if (cache.trade) { tradePage++; renderTrade(cache.trade) } })
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true) })
   refresh(true)
   setInterval(refresh, 3000)
