@@ -1,0 +1,98 @@
+// On-demand, read-only iPad surface. Never expose the main ICARUS service to the LAN.
+const http = require('node:http')
+const fs = require('node:fs')
+const path = require('node:path')
+const net = require('node:net')
+const crypto = require('node:crypto')
+const readline = require('node:readline')
+
+const args = process.argv.slice(2)
+const value = name => args[args.indexOf(name) + 1]
+const host = value('--host')
+const port = Number(value('--port') || 3332)
+if (net.isIP(host) !== 4 || !Number.isInteger(port) || port < 1024 || port > 65535) process.exit(2)
+const assets = path.resolve(__dirname, '../../build/client')
+const routes = new Map([
+  ['/api/state', '/cockpit/state'],
+  ['/api/journey', '/cockpit/journey'],
+  ['/api/explorer', '/cockpit/explorer'],
+  ['/api/operations', '/cockpit/operations'],
+  ['/api/market', '/cockpit/market'],
+  ['/api/ship', '/cockpit/ship'],
+  ['/api/economy', '/cockpit/economy']
+])
+const files = new Map([
+  ['/', ['touch.html', 'text/html; charset=utf-8']],
+  ['/touch.css', ['touch.css', 'text/css; charset=utf-8']],
+  ['/touch.js', ['touch.js', 'application/javascript; charset=utf-8']],
+  ['/atlas.html', ['atlas.html', 'text/html; charset=utf-8']],
+  ['/atlas.css', ['atlas.css', 'text/css; charset=utf-8']],
+  ['/atlas.js', ['atlas.js', 'application/javascript; charset=utf-8']],
+  ['/flightdeck.css', ['flightdeck.css', 'text/css; charset=utf-8']],
+  ['/flightdeck-fonts.css', ['flightdeck-fonts.css', 'text/css; charset=utf-8']],
+  ['/ship-systems.html', ['ship-systems.html', 'text/html; charset=utf-8']],
+  ['/ship-systems.css', ['ship-systems.css', 'text/css; charset=utf-8']],
+  ['/ship-systems.js', ['ship-systems.js', 'application/javascript; charset=utf-8']]
+])
+const session = crypto.randomBytes(32).toString('hex')
+function equal(a, b) {
+  const left = Buffer.from(String(a))
+  const right = Buffer.from(String(b))
+  return left.length === right.length && crypto.timingSafeEqual(left, right)
+}
+function headers(res) {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+}
+function deny(res, status) { res.writeHead(status); res.end(status === 401 ? 'Pair this iPad from Elite Cockpit.' : 'Unavailable') }
+async function serve(req, res, token) {
+  headers(res)
+  if (req.method !== 'GET' || !req.url || req.url.length > 200) return deny(res, 405)
+  const expectedHost = `${host}:${port}`
+  if (req.headers.host !== expectedHost) return deny(res, 403)
+  const origin = req.headers.origin
+  if (origin && origin !== `http://${expectedHost}`) return deny(res, 403)
+  const pathname = new URL(req.url, `http://${expectedHost}`).pathname
+  if (pathname === '/health') {
+    if (!equal(req.headers['x-elite-touch-health'] || '', token)) return deny(res, 401)
+    res.writeHead(200, {'Content-Type':'text/plain'}); return res.end('ready')
+  }
+  if (pathname.startsWith('/pair/')) {
+    if (!equal(pathname.slice(6), token)) return deny(res, 401)
+    res.writeHead(302, {Location:'/', 'Set-Cookie':`elite_touch=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=21600`})
+    return res.end()
+  }
+  const cookies = String(req.headers.cookie || '').split(';').map(x => x.trim())
+  if (!cookies.some(x => x.startsWith('elite_touch=') && equal(x.slice(12), session))) return deny(res, 401)
+  if (files.has(pathname)) {
+    const [file, type] = files.get(pathname)
+    try { const data = fs.readFileSync(path.join(assets, file)); res.writeHead(200, {'Content-Type':type}); return res.end(data) }
+    catch { return deny(res, 503) }
+  }
+  if (routes.has(pathname)) {
+    try {
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}`, {signal:AbortSignal.timeout(3000), headers:{Accept:'application/json'}})
+      if (!response.ok) throw Error('upstream')
+      const length = Number(response.headers.get('content-length'))
+      if (length > 2_000_000) throw Error('large')
+      const bytes = Buffer.from(await response.arrayBuffer())
+      if (bytes.length > 2_000_000) throw Error('large')
+      res.writeHead(200, {'Content-Type':'application/json; charset=utf-8'}); return res.end(bytes)
+    } catch { res.writeHead(503, {'Content-Type':'application/json'}); return res.end('{"error":"Cockpit data unavailable"}') }
+  }
+  deny(res, 404)
+}
+async function start() {
+  const input = readline.createInterface({input:process.stdin, crlfDelay:Infinity})
+  const token = await new Promise(resolve => input.once('line', resolve))
+  input.close()
+  if (!/^[a-f0-9]{64}$/i.test(token)) process.exit(2)
+  const server = http.createServer((req, res) => { serve(req, res, token).catch(() => deny(res, 503)) })
+  server.on('error', error => { console.error(`iPad touch gateway unavailable: ${error.code || 'listen error'}`); process.exit(1) })
+  server.listen(port, host, () => console.log('iPad touch gateway ready'))
+  process.on('SIGTERM', () => server.close())
+}
+start()

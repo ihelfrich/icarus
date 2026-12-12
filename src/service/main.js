@@ -101,7 +101,66 @@ if (DEVELOPMENT) {
   // The default behaviour (i.e. production) is to serve static assets. When the
   // application is compiled to a native executable these assets will be bundled
   // with the executable in a virtual file system.
-  const webServer = connect().use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const journeyReader = require('./journey').createReader(LOG_DIR)
+  const journeyHandler = (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/journey') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { res.end(JSON.stringify(journeyReader())) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Journey telemetry unavailable'})) }
+  }
+  const marketReader = require('./market').readMarket
+  const marketHandler = (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/market') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { res.end(JSON.stringify(marketReader(LOG_DIR))) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Market export unavailable'})) }
+  }
+  const explorerHandler = (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/explorer') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { res.end(JSON.stringify(journeyReader().explorer)) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Explorer telemetry unavailable'})) }
+  }
+  const operationsHandler = (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/operations') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { res.end(JSON.stringify(journeyReader().operations)) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Operations telemetry unavailable'})) }
+  }
+  const economyHandler = (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/economy') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { res.end(JSON.stringify(journeyReader().economy)) } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Economy ledger unavailable'})) }
+  }
+  const deriveShipPanel = require('./ship-panel').deriveShipPanel
+  const shipHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/ship') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try {
+      const journey = journeyReader()
+      const ship = journey.loaded ? await eventHandlers.getShipStatus({}) : null
+      res.end(JSON.stringify(deriveShipPanel(journey, ship)))
+    } catch (e) { res.statusCode = 503; res.end(JSON.stringify({error:'Ship readout unavailable'})) }
+  }
+  const edsmLookup = require('./edsm').createLookup()
+  const edsmHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/edsm') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { const name = new URL(req.url, 'http://127.0.0.1').searchParams.get('name'); res.end(JSON.stringify(await edsmLookup(name))) }
+    catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'EDSM unavailable'})) }
+  }
+  const tradeLookup = require('./ardent').createTradeLookup()
+  const tradeScoutHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/trade-scout') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try { const q = new URL(req.url, 'http://127.0.0.1').searchParams; res.end(JSON.stringify(await tradeLookup(Object.fromEntries(q)))) }
+    catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'Trade scout unavailable'})) }
+  }
+  const webServer = connect().use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(edsmHandler).use(tradeScoutHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 
@@ -158,7 +217,7 @@ webSocketServer.on('error', function (error) {
 })
 
 // Start server
-httpServer.listen(PORT)
+httpServer.listen(PORT, '127.0.0.1')
 console.log(`Listening on port ${PORT}…`)
 
 // Initialize app - start parsing data and watching for game state changes

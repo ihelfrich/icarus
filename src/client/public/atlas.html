@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellar Atlas · Elite Cockpit</title>
+<link rel="stylesheet" href="/atlas.css">
+<script src="/atlas.js" defer></script>
+</head>
+<body>
+<header class="mast">
+  <div><div class="eyebrow">ELITE COCKPIT <span> / </span> ASTROGATION</div><h1>Stellar Atlas</h1></div>
+  <div class="signal"><i></i><span id="status" aria-live="polite">Waiting for journal</span></div>
+</header>
+<main>
+  <section class="telemetry" aria-label="Route summary">
+    <div><small>LAST KNOWN SYSTEM</small><strong id="system">—</strong></div>
+    <div><small>PLOTTED DESTINATION</small><strong id="destination">—</strong></div>
+    <div><small>JUMPS REMAINING</small><strong id="jumps">—</strong></div>
+    <div><small>DISTANCE REMAINING</small><strong id="distance">—</strong></div>
+  </section>
+  <div class="workspace">
+    <section class="plot" aria-label="Galaxy coordinates">
+      <div class="bar">
+        <div class="control-group" role="group" aria-label="Map mode">
+          <button type="button" data-mode="route" aria-pressed="true">Route</button>
+          <button type="button" data-mode="history" aria-pressed="false">History</button>
+          <button type="button" data-mode="explore" aria-pressed="false">Survey</button>
+        </div>
+        <div class="control-group" role="group" aria-label="Map projection">
+          <button type="button" data-plane="xz" aria-pressed="true">X/Z</button>
+          <button type="button" data-plane="xy" aria-pressed="false">X/Y</button>
+          <button type="button" data-plane="yz" aria-pressed="false">Y/Z</button>
+        </div>
+      </div>
+      <div class="field">
+        <canvas id="map" aria-label="Interactive journal map. Select any system using the Systems list."></canvas>
+        <div class="badge" id="axes">X/Z • GALACTIC PLANE</div>
+        <div class="map-controls" role="group" aria-label="Zoom and fit">
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="fit">Fit</button>
+        </div>
+        <div id="empty" class="empty" hidden><strong>No coordinates yet</strong><p>Enter the game to record your location. Plot a route in Elite to see its upcoming legs here.</p></div>
+        <div class="field-foot" id="scale"></div>
+      </div>
+      <div class="legend" role="group" aria-label="Map layers">
+        <label><input type="checkbox" id="layerRoute" checked><i class="key route"></i>Route</label>
+        <label><input type="checkbox" id="layerHistory" checked><i class="key history"></i>Visited</label>
+        <label><input type="checkbox" id="layerFuel" checked><i class="key fuel"></i>Scoopable</label>
+        <label><input type="checkbox" id="layerSurvey" checked><i class="key survey"></i>Survey leads</label>
+        <label><input type="checkbox" id="layerLabels" checked>Labels</label>
+      </div>
+    </section>
+    <aside class="systems" aria-label="System details">
+      <div class="section-pad"><div class="eyebrow" id="modeLabel">FLIGHT PLAN</div><h2>Systems</h2>
+      <label class="search-label" for="search">Filter by system name</label><input id="search" type="search" placeholder="e.g. Sol" autocomplete="off" spellcheck="false"></div>
+      <p class="caption" id="listSummary" aria-live="polite"></p>
+      <div id="rows" class="rows"></div>
+      <section id="details" class="details" aria-label="Selected system"></section>
+    </aside>
+  </div>
+  <footer><span>Journal and plotted route only. This is not a full galaxy catalog or an in-game route planner.</span><a id="orbits" href="/nav/map">Local orbital map ↗</a></footer>
+</main>
+</body>
+</html>

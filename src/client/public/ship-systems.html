@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ship Systems · Elite Cockpit</title>
+  <link rel="stylesheet" href="/flightdeck.css">
+  <link rel="stylesheet" href="/ship-systems.css">
+</head>
+<body>
+  <header class="ship-head">
+    <div>
+      <div class="eyebrow">VESSEL / ENGINEERING REGISTER</div>
+      <h1>Ship Systems</h1>
+      <p id="identity" class="sub">Waiting for a confirmed commander loadout</p>
+    </div>
+    <div class="head-actions"><span id="session" class="session">JOURNAL STANDBY</span><button id="refresh" type="button">Refresh</button></div>
+  </header>
+  <main>
+    <p id="notice" class="alert" role="status">Reading the latest ship export…</p>
+    <div class="metrics" aria-label="Recorded ship measures">
+      <section class="tile"><div class="label">Main fuel</div><div id="fuel" class="value">—</div><progress id="fuelMeter" max="100" value="0" aria-label="Main fuel percentage"></progress><div id="fuelNote" class="small">Awaiting fresh fuel export</div></section>
+      <section class="tile"><div class="label">Cargo</div><div id="cargo" class="value">—</div><div class="small">Exported tonnes / fitted capacity; — means unavailable</div></section>
+      <section class="tile"><div class="label">Rebuy</div><div id="rebuy" class="value">—</div><div class="small">Recorded insurance cost · credits</div></section>
+      <section class="tile"><div class="label">Maximum jump range</div><div id="range" class="value">—</div><div class="small">Loadout figure: empty cargo, one jump of fuel</div></section>
+    </div>
+    <div class="split">
+      <section class="panel condition">
+        <div class="section-top"><div><div class="eyebrow">CONDITION / LAST LOADOUT</div><h2>Systems register</h2></div><div id="moduleCount" class="count">— MODULES</div></div>
+        <div class="bus" aria-hidden="true"><span>CORE</span><span>OPTIONAL</span><span>HARDPOINTS</span><span>UTILITIES</span></div>
+        <div id="filters" class="filters" role="group" aria-label="Filter ship modules">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="attention" aria-pressed="false">Below 80%</button>
+          <button type="button" data-filter="core" aria-pressed="false">Core</button>
+          <button type="button" data-filter="optional" aria-pressed="false">Optional</button>
+          <button type="button" data-filter="hardpoint" aria-pressed="false">Hardpoints</button>
+          <button type="button" data-filter="utility" aria-pressed="false">Utilities</button>
+        </div>
+        <div id="modules" class="modules"><p class="empty">No confirmed loadout yet.</p></div>
+      </section>
+      <aside class="panel brief">
+        <div class="eyebrow">FLIGHT READINESS / EXPORTED FACTS</div><h2>Before departure</h2>
+        <div class="brief-row"><span>Modules below 80%</span><strong id="attention">—</strong></div>
+        <div class="brief-row"><span>Modules recorded off</span><strong id="offline">—</strong></div>
+        <div class="brief-row"><span>Installed power estimate</span><strong id="power">—</strong></div>
+        <div class="brief-row"><span>On board at last check</span><strong id="onBoard">—</strong></div>
+        <p id="context" class="explain">Module condition, power priority and on/off state come from the last Loadout. The power sum is approximate and may miss engineering changes. A powered-off module may be intentional.</p>
+        <div class="signal"><span class="signal-dot"></span><span id="source">Waiting for ship data</span></div>
+      </aside>
+    </div>
+    <p class="foot">This readout is an aid to planning. Use Elite’s ship panel for current power, damage, repair and rebuy decisions. It never changes modules or flies the ship.</p>
+  </main>
+  <script src="/ship-systems.js" defer></script>
+</body>
+</html>

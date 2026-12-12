@@ -53,6 +53,7 @@ class ShipStatus {
       modules[slot].slot = module.Slot
       modules[slot].symbol = module.Item.toLowerCase()
       modules[slot].on = module.On
+      modules[slot].priority = module.Priority
       modules[slot].health = module.Health
       modules[slot].value = module.Value
       modules[slot].power = module.Power
