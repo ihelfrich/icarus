@@ -2,11 +2,11 @@ const finite = value => typeof value === 'number' && Number.isFinite(value)
 const boxelOf = name => typeof name === 'string' ? name.match(/^(.+\s[a-h]\d+)-\d+$/i)?.[1] || null : null
 
 function deriveExplorer(events, coverage={}) {
-  let fid=null,current=null,systems=new Map(),sold=new Set();
+  let fid=null,current=null,systems=new Map(),sold=new Set(),soldSystems=new Set(),saleEvents=0,saleReceipts=0,unpricedSales=0,firstDiscoveryBonus=0;
   function system(name,address){const key=address!=null?String(address):name;if(!key)return null;if(!systems.has(key))systems.set(key,{name:name||'Unknown system',address:address??null,arrivedAt:null,position:null,bodyCount:null,fssProgress:null,allBodiesFound:false,scanned:new Map(),mapped:new Set(),signals:new Map(),organics:new Map(),codex:new Map(),lastSurveyAt:null});return systems.get(key)}
   function touch(s,e){if(s&&e.timestamp&&(!s.lastSurveyAt||Date.parse(e.timestamp)>Date.parse(s.lastSurveyAt)))s.lastSurveyAt=e.timestamp}
   for(const e of events){
-    if(e.event==='LoadGame'&&e.FID){if(fid&&fid!==e.FID){systems=new Map();sold=new Set();current=null}fid=e.FID}
+    if(e.event==='LoadGame'&&e.FID){if(fid&&fid!==e.FID){systems=new Map();sold=new Set();soldSystems=new Set();saleEvents=0;saleReceipts=0;unpricedSales=0;firstDiscoveryBonus=0;current=null}fid=e.FID}
     if(['Location','FSDJump','CarrierJump'].includes(e.event)){current=system(e.StarSystem,e.SystemAddress);if(current){if(e.event==='FSDJump'||!current.arrivedAt)current.arrivedAt=e.timestamp;if(Array.isArray(e.StarPos)&&e.StarPos.length===3&&e.StarPos.every(finite))current.position=e.StarPos}}
     if(e.event==='FSSDiscoveryScan'){const s=system(e.SystemName||current?.name,e.SystemAddress??current?.address);if(s){if(Number.isInteger(e.BodyCount))s.bodyCount=e.BodyCount;if(finite(e.Progress))s.fssProgress=e.Progress;touch(s,e)}}
     if(e.event==='FSSAllBodiesFound'){const s=system(e.SystemName||current?.name,e.SystemAddress??current?.address);if(s){s.allBodiesFound=true;s.fssProgress=1;touch(s,e)}}
@@ -15,14 +15,20 @@ function deriveExplorer(events, coverage={}) {
     if(['SAASignalsFound','FSSBodySignals'].includes(e.event)){const s=system(null,e.SystemAddress??current?.address);if(s&&e.BodyName&&Array.isArray(e.Signals)){const bio=e.Signals.filter(x=>/biolog/i.test(String(x.Type_Localised||x.Type||''))).reduce((n,x)=>n+(Number.isInteger(x.Count)?x.Count:0),0);const geo=e.Signals.filter(x=>/geolog/i.test(String(x.Type_Localised||x.Type||''))).reduce((n,x)=>n+(Number.isInteger(x.Count)?x.Count:0),0);s.signals.set(e.BodyName,{name:e.BodyName,bio,geo});touch(s,e)}}
     if(e.event==='ScanOrganic'){const s=system(null,e.SystemAddress??current?.address);if(s&&e.Species){const key=String(e.Body??'?')+'|'+e.Species;const old=s.organics.get(key)||{};s.organics.set(key,{bodyId:Number.isInteger(e.Body)?e.Body:null,species:e.Species_Localised||e.Species,genus:e.Genus_Localised||e.Genus||null,stage:e.ScanType||old.stage||null,updatedAt:e.timestamp||old.updatedAt||null});touch(s,e)}}
     if(e.event==='CodexEntry'){const s=system(e.System||current?.name,e.SystemAddress??current?.address);if(s&&e.Name){s.codex.set(String(e.EntryID??e.Name),{name:e.Name_Localised||e.Name,category:e.Category_Localised||e.Category||null,newEntry:e.IsNewEntry===true});touch(s,e)}}
-    if(e.event==='SellExplorationData'&&Array.isArray(e.Discovered))for(const name of e.Discovered)sold.add(name)
-    if(e.event==='MultiSellExplorationData'&&Array.isArray(e.Discovered))for(const item of e.Discovered){if(typeof item==='string')sold.add(item)}
+    if(e.event==='SellExplorationData'||e.event==='MultiSellExplorationData'){
+      saleEvents++;
+      if(finite(e.TotalEarnings))saleReceipts+=e.TotalEarnings;else unpricedSales++;
+      if(finite(e.Bonus))firstDiscoveryBonus+=e.Bonus;
+      if(e.event==='SellExplorationData'){
+        for(const name of Array.isArray(e.Systems)?e.Systems:[])if(typeof name==='string')soldSystems.add(name);
+        for(const name of Array.isArray(e.Discovered)?e.Discovered:[])if(typeof name==='string')sold.add(name);
+      }else for(const item of Array.isArray(e.Discovered)?e.Discovered:[])if(item&&typeof item.SystemName==='string')soldSystems.add(item.SystemName);
+    }
   }
   const rows=[...systems.values()].map(s=>{
     const bodies=[...s.scanned.values()];const candidates=bodies.filter(b=>b.wasDiscovered===false);const confirmed=bodies.filter(b=>sold.has(b.name));
-    const mapped=new Set([...s.mapped,...bodies.filter(b=>b.wasMapped===true).map(b=>b.name)])
-    const signals=[...s.signals.values()];const organics=[...s.organics.values()];const priority=bodies.filter(b=>b.terraformable||/earth.like|water world|ammonia world/i.test(b.class||'')).map(b=>({...b,mapped:mapped.has(b.name),reason:b.terraformable?'Terraformable':b.class})).slice(0,12)
-    return {name:s.name,address:s.address,arrivedAt:s.arrivedAt,lastSurveyAt:s.lastSurveyAt,position:s.position,distanceFromSol:s.position?Math.hypot(...s.position):null,boxel:boxelOf(s.name),bodyCount:s.bodyCount,fssProgress:s.fssProgress,allBodiesFound:s.allBodiesFound,scanned:bodies.length,mapped:mapped.size,candidates:candidates.length,confirmed:confirmed.length,signals,biologicalSignals:signals.reduce((n,x)=>n+x.bio,0),geologicalSignals:signals.reduce((n,x)=>n+x.geo,0),organics,organicAnalysed:organics.filter(x=>/^analys/i.test(x.stage||'')).length,codex:[...s.codex.values()].slice(-12),priority,highlights:bodies.filter(b=>b.terraformable||b.wasDiscovered===false||b.wasMapped===false).slice(0,25)}
+    const signals=[...s.signals.values()];const organics=[...s.organics.values()];const priority=bodies.filter(b=>b.terraformable||/earth[- ]?like|water world|ammonia world/i.test(b.class||'')).map(b=>({...b,mappedByCommander:s.mapped.has(b.name),mappedPrior:b.wasMapped===true,mapped:s.mapped.has(b.name)||b.wasMapped===true,reason:b.terraformable?'Terraformable':b.class})).slice(0,12)
+    return {name:s.name,address:s.address,arrivedAt:s.arrivedAt,lastSurveyAt:s.lastSurveyAt,position:s.position,distanceFromSol:s.position?Math.hypot(...s.position):null,boxel:boxelOf(s.name),bodyCount:s.bodyCount,fssProgress:s.fssProgress,allBodiesFound:s.allBodiesFound,scanned:bodies.length,mapped:s.mapped.size,candidates:candidates.length,confirmed:confirmed.length,soldData:soldSystems.has(s.name),signals,biologicalSignals:signals.reduce((n,x)=>n+x.bio,0),geologicalSignals:signals.reduce((n,x)=>n+x.geo,0),organics,organicAnalysed:organics.filter(x=>/^analys/i.test(x.stage||'')).length,codex:[...s.codex.values()].slice(-12),priority,highlights:bodies.filter(b=>b.terraformable||b.wasDiscovered===false||b.wasMapped===false).slice(0,25)}
   }).sort((a,b)=>(Date.parse(b.arrivedAt)||0)-(Date.parse(a.arrivedAt)||0));
   const surveyed=rows.filter(s=>s.scanned>0||s.bodyCount!==null||s.allBodiesFound)
   const recent=surveyed.slice(0,20)
@@ -33,7 +39,7 @@ function deriveExplorer(events, coverage={}) {
   const prospecting={currentDistanceFromSol:current?.position?Math.hypot(...current.position):null,surveyedSystems:surveyed.length,recentSurveyed:recent.length,recentCandidateSystems:productive,recentRate:recent.length?productive/recent.length:null,boxels,method:'Recent yield counts systems with at least one body marked WasDiscovered:false in your local journal. It is a sample of your scans, not a forecast or proof that a system is undiscovered.'}
   const currentRow=rows.find(s=>s.address!=null&&s.address===current?.address)||rows.find(s=>s.name===current?.name)||null
   const currentRaw=current?.address!=null?systems.get(String(current.address)):systems.get(current?.name)
-  const currentSurvey=currentRow?{...currentRow,bodies:[...(currentRaw?.scanned.values()||[])].slice(0,250).map(b=>({...b,mapped:currentRaw?.mapped.has(b.name)||b.wasMapped===true}))}:null
-  return {current:current?.name||null,currentSurvey,systems:rows.slice(0,100),totals:{visited:rows.length,scanned:rows.reduce((n,s)=>n+s.scanned,0),mapped:rows.reduce((n,s)=>n+s.mapped,0),biologicalSignals:rows.reduce((n,s)=>n+s.biologicalSignals,0),organicAnalysed:rows.reduce((n,s)=>n+s.organicAnalysed,0),candidates:rows.reduce((n,s)=>n+s.candidates,0),confirmed:rows.reduce((n,s)=>n+s.confirmed,0)},prospecting,coverage,claim:'WasDiscovered:false means no prior sale was recorded at scan time. First discovery credit is confirmed only when the journal reports it at sale. Community database absence cannot prove an in-game first discovery.'}
+  const currentSurvey=currentRow?{...currentRow,bodies:[...(currentRaw?.scanned.values()||[])].slice(0,250).map(b=>({...b,mappedByCommander:currentRaw?.mapped.has(b.name)||false,mappedPrior:b.wasMapped===true,mapped:currentRaw?.mapped.has(b.name)||b.wasMapped===true}))}:null
+  return {current:current?.name||null,currentSurvey,systems:rows.slice(0,100),totals:{visited:rows.length,scanned:rows.reduce((n,s)=>n+s.scanned,0),mapped:rows.reduce((n,s)=>n+s.mapped,0),biologicalSignals:rows.reduce((n,s)=>n+s.biologicalSignals,0),organicAnalysed:rows.reduce((n,s)=>n+s.organicAnalysed,0),candidates:rows.reduce((n,s)=>n+s.candidates,0),confirmed:sold.size},sales:{events:saleEvents,systems:soldSystems.size,receipts:saleReceipts,unpricedEvents:unpricedSales,firstDiscoveryBonus},prospecting,coverage,claim:'WasDiscovered:false is a scan-time candidate. SellExplorationData can name first-discovered bodies; MultiSellExplorationData names sold systems only. Neither a system sale nor community database absence proves a first-discovery body credit.'}
 }
 module.exports={deriveExplorer,boxelOf}

@@ -55,7 +55,7 @@
       ['Orbital period', body.orbitalPeriodS == null ? null : `${fmt(body.orbitalPeriodS / 86400)} days`]
     ] : [
       ['Orbits', parent ? bodyName(parent) : null],
-      ['DSS mapping', body.mapped ? 'Recorded' : 'Not recorded'],
+      ['DSS mapping', body.mappedByCommander ? 'Mapped in your journal' : body.mappedPrior ? 'Already mapped at scan' : 'Not recorded'],
       ['Discovery at scan', body.wasDiscovered === false ? 'Unclaimed candidate' : body.wasDiscovered === true ? 'Previously discovered' : 'Unknown'],
       ['Distance from arrival', body.distanceLs == null ? null : `${fmt(body.distanceLs)} ls`],
       ['Orbit radius', orbitDistance(body.orbitalRadiusM)],
@@ -93,7 +93,7 @@
       button.type = 'button'; button.dataset.key = key(body); button.className = (body.isStar ? 'star-body ' : '') + (body.source === 'community' ? 'community-body' : '')
       button.setAttribute('aria-current', String(key(body) === selected))
       name.textContent = bodyName(body)
-      meta.textContent = [body.class || (body.isStar ? 'Star' : 'Class unknown'), body.source === 'community' ? 'EDSM report' : body.mapped ? 'Mapped' : 'Journal scan', signalCount(body) ? `${signalCount(body)} bio` : null].filter(Boolean).join(' · ')
+      meta.textContent = [body.class || (body.isStar ? 'Star' : 'Class unknown'), body.source === 'community' ? 'EDSM report' : body.mappedByCommander ? 'Mapped by you' : body.mappedPrior ? 'Previously mapped' : 'Journal scan', signalCount(body) ? `${signalCount(body)} bio` : null].filter(Boolean).join(' · ')
       button.append(name, meta); button.addEventListener('click', () => select(body)); box.append(button)
     }
     box.scrollTop = scroll; detail()
@@ -201,7 +201,7 @@
     if (journal) {
       const local = localBodies()
       const bioTarget = local.find(body => !body.isStar && signalCount(body) > 0)
-      const firstMap = local.find(body => !body.isStar && !body.mapped && (body.terraformable || /earth.like|water world|ammonia world/i.test(body.class || '')))
+      const firstMap = local.find(body => !body.isStar && !body.mapped && (body.terraformable || /earth[- ]?like|water world|ammonia world/i.test(body.class || '')))
       const candidate = local.find(body => !body.isStar && body.wasDiscovered === false && !body.mapped)
       if (!journal.allBodiesFound && progress < 100) {
         const count = Number.isFinite(journal.bodyCount) && Number.isFinite(journal.scanned) ? `${fmt(journal.scanned)} of ${fmt(journal.bodyCount)} reported bodies are in your journal.` : 'The FSS survey is still in progress.'

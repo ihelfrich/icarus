@@ -30,14 +30,14 @@
     $('survey-fss').textContent=s?.allBodiesFound ? 'Complete' : s?.fssProgress == null ? '—' : `${Math.round(s.fssProgress*100)}%`
     $('survey-fss-note').textContent=s?.allBodiesFound ? 'Elite reported all bodies found' : s?.bodyCount == null ? 'Honk/FSS not recorded' : `${s.scanned} scanned · ${s.bodyCount} bodies reported`
     $('survey-map').textContent=fmt(s?.mapped)
-    $('survey-map-note').textContent='Bodies mapped in available journal'
+    $('survey-map-note').textContent='Your SAA mapping events in available journal'
     $('survey-bio').textContent=fmt(s?.biologicalSignals)
     $('survey-bio-note').textContent='Signals reported on surveyed bodies'
     $('survey-organic').textContent=fmt(s?.organicAnalysed)
     $('survey-organic-note').textContent=`${s?.organics?.length||0} species with recorded sample stages`
     const targets=$('survey-targets'),bio=$('survey-biology');targets.replaceChildren();bio.replaceChildren()
     if(!s?.priority?.length)targets.textContent=s?.allBodiesFound?'No water, Earth-like, ammonia, or terraformable worlds recorded here.':'No high-value world in scans so far. Finish the FSS before ruling one out.'
-    else for(const b of s.priority){item(targets,b.name,[b.reason,b.mapped?'Mapped':'Mapping not recorded',b.distanceLs==null?null:`${fmt(b.distanceLs)} ls`].filter(Boolean).join(' · '))}
+    else for(const b of s.priority){item(targets,b.name,[b.reason,b.mappedByCommander?'Mapped in your journal':b.mappedPrior?'Already mapped at scan':'Mapping not recorded',b.distanceLs==null?null:`${fmt(b.distanceLs)} ls`].filter(Boolean).join(' · '))}
     const signalBodies=(s?.signals||[]).filter(x=>x.bio>0).slice(0,6)
     for(const x of signalBodies)item(bio,x.name,`${x.bio} biological signal${x.bio===1?'':'s'} reported`)
     for(const x of (s?.organics||[]).slice(-6))item(bio,x.species,`${x.genus||'Genus unknown'} · ${x.stage||'Stage unknown'}${x.bodyId==null?'':` · body ${x.bodyId}`}`)
