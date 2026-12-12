@@ -193,6 +193,16 @@ if (DEVELOPMENT) {
     try { const name = new URL(req.url, 'http://127.0.0.1').searchParams.get('name'); res.end(JSON.stringify(await edsmLookup(name))) }
     catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error:e.message||'EDSM unavailable'})) }
   }
+  const neighborhoodLookup = require('./edsm-neighborhood').createLookup()
+  const neighborhoodHandler = async (req, res, next) => {
+    if (req.url.split('?')[0] !== '/cockpit/neighborhood') return next()
+    if (req.method !== 'GET') { res.writeHead(405); return res.end() }
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try {
+      const radius = Number(new URL(req.url, 'http://127.0.0.1').searchParams.get('radius') || 20)
+      res.end(JSON.stringify(await neighborhoodLookup(journeyReader().position, radius)))
+    } catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error: e.message || 'Nearby community map unavailable'})) }
+  }
   const tradeLookup = require('./ardent').createTradeLookup()
   const corridorImports = require('./ardent').createTradeLookup()
   const corridorExports = require('./ardent').createTradeLookup()
@@ -226,7 +236,7 @@ if (DEVELOPMENT) {
     res.writeHead(302, {Location: '/system-atlas.html', 'Cache-Control': 'no-store'})
     res.end()
   }
-  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

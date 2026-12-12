@@ -8,4 +8,6 @@ The Elite Cockpit menu's **Reload Data Service** action restarts only the local 
 
 Links between local Cockpit panels select the corresponding native sidebar item. A mission destination link opens Stellar Atlas with that system as an EDSM preview; it does not set a route in Elite.
 
+Stellar Atlas can load up to 240 nearby EDSM-reported systems on demand at a 20, 40, or 80 light-year radius. It sends only the recorded galactic coordinates and chosen radius, caches a result for ten minutes, and leaves the journal map intact if EDSM is unavailable. Community coverage cannot establish first discovery.
+
 The cockpit reads Elite journal and status exports, plus bounded community market and system reports. It does not hook the game process, change flight controls, or issue game commands. Route and fuel estimates, market prices, and tactical status are advisory; the game remains the authority for flight and trade decisions.

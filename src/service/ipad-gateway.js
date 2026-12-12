@@ -22,6 +22,7 @@ const routes = new Map([
   ['/api/economy', '/cockpit/economy'],
   ['/api/controls', '/cockpit/controls'],
   ['/api/edsm', '/cockpit/edsm'],
+  ['/api/neighborhood', '/cockpit/neighborhood'],
   ['/api/edsm-bodies', '/cockpit/edsm-bodies'],
   ['/api/edsm-route', '/cockpit/edsm-route'],
   ['/api/nearest-port', '/cockpit/nearest-port'],
@@ -105,8 +106,8 @@ async function serve(req, res, token) {
   if (routes.has(pathname)) {
     try {
       const params = new URL(req.url, `http://${expectedHost}`).searchParams
-      const query = ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : pathname === '/api/edsm-route' ? `?${new URLSearchParams(params).toString()}` : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' ? `?${new URLSearchParams([...['system','commodity','side','radius','days','volume','cargo','pad'].map(k=>[k,params.get(k)||''])]).toString()}` : ''
-      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/edsm-bodies','/api/nearest-port','/api/edsm-route','/api/trade-scout','/api/trade-corridors'].includes(pathname) ? 13000 : 3000), headers:{Accept:'application/json'}})
+      const query = ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/neighborhood' ? `?radius=${encodeURIComponent(params.get('radius') || '20')}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : pathname === '/api/edsm-route' ? `?${new URLSearchParams(params).toString()}` : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' ? `?${new URLSearchParams([...['system','commodity','side','radius','days','volume','cargo','pad'].map(k=>[k,params.get(k)||''])]).toString()}` : ''
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(['/api/edsm','/api/edsm-bodies','/api/neighborhood','/api/nearest-port','/api/edsm-route','/api/trade-scout','/api/trade-corridors'].includes(pathname) ? 13000 : 3000), headers:{Accept:'application/json'}})
       if (!response.ok) throw Error('upstream')
       const length = Number(response.headers.get('content-length'))
       if (length > 2_000_000) throw Error('large')

@@ -2,8 +2,8 @@
 'use strict';
 const el=id=>document.getElementById(id), canvas=el('map'), ctx=canvas.getContext('2d');
 const planes={'3d':[-1,-1,'3D • DRAG TO ROTATE'],xz:[0,2,'X/Z • GALACTIC PLANE'],xy:[0,1,'X/Y • VERTICAL PROFILE'],yz:[1,2,'Y/Z • SIDE PROFILE']};
-const labels={route:'FLIGHT PLAN',history:'FLIGHT RECORD',explore:'EXPLORATION SURVEY'};
-const C={route:'#6eeee9',history:'#c6abff',fuel:'#acd992',survey:'#ffbe76',current:'#ffffff',community:'#ffdf8d',marketBuy:'#8af0b3',marketSell:'#ffa9a1'};
+const labels={route:'FLIGHT PLAN',history:'FLIGHT RECORD',explore:'EXPLORATION SURVEY',nearby:'COMMUNITY NEIGHBORHOOD'};
+const C={route:'#6eeee9',history:'#c6abff',fuel:'#acd992',survey:'#ffbe76',current:'#ffffff',community:'#ffdf8d',nearby:'#88b6e4',marketBuy:'#8af0b3',marketSell:'#ffa9a1'};
 const n=(v)=>typeof v==='number'&&Number.isFinite(v);
 const pos=p=>Array.isArray(p)&&p.length===3&&p.every(n)?p:null;
 const list=v=>Array.isArray(v)?v:[];
@@ -15,6 +15,7 @@ let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route',
 let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false,portOrigin='',portOriginCurrent=false,portOriginObservedAt=null;
 let marketOffers=[],marketQuery=null,selectedMarket=null,marketBusy=false;
 let corridors=[],selectedCorridor=null,corridorBusy=false;
+let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null;
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -46,6 +47,10 @@ function merge(d){
   const a=add(offer.system,offer.coordinates,{});
   if(a){a.markets=[...(a.markets||[]),offer];systems.set(a.key,a);}
  }
+ for(const report of nearby){
+  const a=add(report.name,report.position,{communityNearby:true,nearbyDistance:report.distance,nearbyStar:report.star});
+  if(a&&a.scoopable==null)a.scoopable=report.scoopable;
+ }
  const current=add(d.system,d.position,{current:true});
  if(scout?.coordinates){const a=add(scout.name,null,{community:true,communitySource:scout.source,communityStar:scout.primaryStar?.type||null});if(a&&!a.p)a.p=pos(scout.coordinates);}
  if(routes.length&&current?.p)routes.unshift({key:current.key,p:current.p});
@@ -67,47 +72,49 @@ function renderReadout(){
  if(!row){put('readout-kicker','NO SELECTION');put('readout-system','Select a recorded star');put('readout-distance','—');put('readout-range','—');put('readout-note','Select a point or use the system list.');return;}
  put('readout-system',row.name);
  if(row.current){put('readout-kicker',data.loaded?'CURRENT POSITION':'LAST RECORDED POSITION');put('readout-distance','ORIGIN');put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');put('readout-note',data.loaded?'Journal position · check ship fuel before travel':'Journal position · Elite is offline');return;}
- put('readout-kicker',row.community?'COMMUNITY DESTINATION':row.markets?.length?'MARKET REPORT SYSTEM':row.ports?.length?'REPORTED PORT SYSTEM':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEYED SYSTEM':'JOURNAL ARRIVAL');
+ put('readout-kicker',row.community?'COMMUNITY DESTINATION':row.markets?.length?'MARKET REPORT SYSTEM':row.ports?.length?'REPORTED PORT SYSTEM':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEYED SYSTEM':row.communityNearby?'EDSM NEARBY REPORT':'JOURNAL ARRIVAL');
  if(!origin||!row.p){put('readout-distance','DISTANCE UNKNOWN');put('readout-range','—');put('readout-note','Both systems need recorded coordinates.');return;}
  const distance=Math.hypot(...row.p.map((v,i)=>v-origin[i]));
  put('readout-distance',`${format(distance)} ly direct`);
  put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');
- put('readout-note',n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
+ put('readout-note',row.communityNearby?'EDSM reported coordinates. Presence here does not establish discovery status; verify a route in Elite.':n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
 }
 function renderDetails(){
  const details=el('details');const row=model.find(x=>x.key===selected);
  if(!row){details.replaceChildren(set('p','Select a system to inspect its recorded coordinates and survey details.'));return;}
- const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.markets?.length?'MARKET REPORT':row.ports?.length?'PORT REPORT':row.survey?'SURVEY RECORD':'JOURNAL RECORD');top.className='eyebrow';
+ const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.markets?.length?'MARKET REPORT':row.ports?.length?'PORT REPORT':row.survey?'SURVEY RECORD':row.communityNearby?'EDSM NEARBY REPORT':'JOURNAL RECORD');top.className='eyebrow';
  const info=set('dl');const add=(k,v)=>{if(v!==null&&v!==undefined&&v!==''){info.append(set('dt',k),set('dd',v));}};
  add('Coordinates',row.p?.map(format).join(' / ')); add('Star class',row.star);add('Scoopable',row.scoopable===true?'Yes':row.scoopable===false?'No':null);
  add('Jump length',n(row.leg)?format(row.leg)+' ly':null);add('Recorded visits',row.visits||null);
  if(row.arrived){const t=new Date(row.arrived);if(!Number.isNaN(t.valueOf()))add('Last arrival',t.toLocaleString());}
  add('Bodies scanned',row.survey?.scanned);add('Bodies mapped',row.survey?.mapped);add('Confirmed at sale',row.survey?.confirmed);
+ if(row.communityNearby){add('Nearby report',`${format(row.nearbyDistance)} ly from ${nearbyReport?.origin||'last position'}`);add('Community star class',row.nearbyStar);add('Community source','EDSM; reports are incomplete');}
  if(row.community){add('Community preview',`${row.communitySource||'Community'} reported coordinates; no route plotted`);add('Community star class',row.communityStar);if(pos(data.position)&&row.p)add('Straight-line distance',format(Math.hypot(...row.p.map((v,i)=>v-data.position[i])))+' ly');}
  if(row.ports?.length){add('Reported ports',row.ports.length);add('Port stations',row.ports.slice(0,3).map(p=>p.station).join(' · '));add('Port source','Ardent community station reports');}
  if(selectedPort&&row.name===selectedPort.system){add('Selected port',selectedPort.station);add('Port type',selectedPort.type);add('Port arrival distance',n(selectedPort.arrivalLs)?format(selectedPort.arrivalLs)+' ls':null);add('Reported pad size',['','Small','Medium','Large'][selectedPort.pad]||null);if(selectedPort.updatedAt)add('Community report',new Date(selectedPort.updatedAt).toLocaleDateString());}
  if(row.markets?.length){const offer=selectedMarket?.system===row.name?selectedMarket:row.markets[0];add('Market orders',row.markets.length);add(offer.side==='imports'?'Station buying':'Station selling',offer.station);add('Reported price',`${format(offer.price)} cr/t`);add(offer.side==='imports'?'Reported demand':'Reported stock',`${format(offer.volume)} t`);add('Station arrival',n(offer.arrivalLs)?format(offer.arrivalLs)+' ls':null);add('Report age',reportAge(offer.updatedAt));add('Commodity',marketQuery?.commodity);add('Market source','Ardent / EDDN player reports');}
  const children=[top,set('h3',row.name),info];
+ if(row.communityNearby){const copy=set('button','Copy system for Elite ↗');copy.type='button';copy.className='nearby-copy';copy.addEventListener('click',async()=>{const ok=await copySystemName(row.name);put('nearby-status',ok?`Copied ${row.name}. Paste it into Elite’s Galaxy Map and plot the route there.`:`Copy unavailable. Enter ${row.name} in Elite’s Galaxy Map.`)});children.push(copy);}
  const highlights=list(row.survey?.highlights);
  if(highlights.length){const highlight=highlights.slice(0,5).map(x=>x.name+(x.terraformable?' (terraformable)':'')).join(' • ');children.push(set('p',highlight));}
  if(!row.p)children.push(set('p','No coordinates recorded for this system in the available data.'));
  details.replaceChildren(...children);
 }
 function filterRows(){
- let sorted=model.filter(x=>mode==='route'?(x.current||n(x.jump)||x.community||visibleLayer('layerPorts')&&x.ports?.length||visibleLayer('layerMarket')&&x.markets?.length):mode==='history'?x.completed:!!x.survey);
+ let sorted=model.filter(x=>mode==='route'?(x.current||n(x.jump)||x.community||visibleLayer('layerPorts')&&x.ports?.length||visibleLayer('layerMarket')&&x.markets?.length):mode==='history'?x.completed:mode==='nearby'?x.communityNearby:!!x.survey);
  const query=el('search').value.trim().toLocaleLowerCase();if(query)sorted=sorted.filter(x=>x.key.includes(query));
- sorted.sort((a,b)=>mode==='route'?(a.current?-1:b.current?1:(a.jump??Infinity)-(b.jump??Infinity)):String(b.arrived??'').localeCompare(String(a.arrived??'')));
+ sorted.sort((a,b)=>mode==='route'?(a.current?-1:b.current?1:(a.jump??Infinity)-(b.jump??Infinity)):mode==='nearby'?(a.nearbyDistance??Infinity)-(b.nearbyDistance??Infinity):String(b.arrived??'').localeCompare(String(a.arrived??'')));
  return sorted;
 }
 function renderList(){
  const rows=filterRows();
- put('listSummary',rows.length?String(rows.length)+' systems'+(rows.length>200?' • showing first 200':''):'No systems in this view');
- const styleKey=JSON.stringify([marketQuery?.commodity,marketQuery?.side,rows.slice(0,200).map(r=>[r.key,r.current,r.jump,r.community,r.scoopable,r.survey?.scanned,r.visits,r.distance,r.leg,r.ports?.length,r.markets?.length,r.markets?.[0]?.price])]);
+ put('listSummary',rows.length?String(rows.length)+' systems'+(rows.length>200?' • showing first 200':''):mode==='nearby'?'Open Map nearby stars and load community reports.':'No systems in this view');
+ const styleKey=JSON.stringify([mode,marketQuery?.commodity,marketQuery?.side,rows.slice(0,200).map(r=>[r.key,r.current,r.jump,r.community,r.communityNearby,r.nearbyDistance,r.scoopable,r.survey?.scanned,r.visits,r.distance,r.leg,r.ports?.length,r.markets?.length,r.markets?.[0]?.price])]);
  if(el('rows').dataset.key!==styleKey){
   const out=document.createDocumentFragment();
   for(const row of rows.slice(0,200)){
    const b=set('button');b.type='button';b.dataset.system=row.key;
-   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
+   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):mode==='nearby'?`${format(row.nearbyDistance)} ly · ${row.nearbyStar||'star class unreported'}${row.scoopable?' · scoopable reported':''}`:(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
    const meta=set('span',extra);meta.className='metric';b.append(set('strong',row.name),meta);b.setAttribute('aria-current',String(row.key===selected));b.addEventListener('click',()=>choose(model.find(x=>x.key===b.dataset.system),true));out.append(b);
   }
   el('rows').dataset.key=styleKey;el('rows').replaceChildren(out);
@@ -115,7 +122,7 @@ function renderList(){
  renderDetails();
 }
 function fit(){
- const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)||x.community||x.ports?.length||x.markets?.length):mode==='history'?(x.current||x.completed||x.ports?.length||x.markets?.length):!!x.survey||x.ports?.length||x.markets?.length));
+ const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)||x.community||x.ports?.length||x.markets?.length):mode==='history'?(x.current||x.completed||x.ports?.length||x.markets?.length):mode==='nearby'?(x.current||x.communityNearby):!!x.survey||x.ports?.length||x.markets?.length));
  const pool=(pts.length?pts:visible.filter(x=>x.p));
  if(!pool.length){view.cx=0;view.cy=0;view.s=1;view.center3=[0,0,0];return;}
  if(plane==='3d'){
@@ -146,7 +153,7 @@ function vecPath(arr,color,dash){
 }
 function filterVisible(){
  const routing=visibleLayer('layerRoute'), past=visibleLayer('layerHistory'), survey=visibleLayer('layerSurvey');
- visible=model.filter(r=>r.current||r.community||(routing&&n(r.jump))||(past&&r.completed)||(survey&&r.survey)||(visibleLayer('layerPorts')&&r.ports?.length)||(visibleLayer('layerMarket')&&r.markets?.length));
+ visible=model.filter(r=>r.current||r.community||(routing&&n(r.jump))||(past&&r.completed)||(survey&&r.survey)||(visibleLayer('layerPorts')&&r.ports?.length)||(visibleLayer('layerMarket')&&r.markets?.length)||(visibleLayer('layerNearby')&&r.communityNearby));
 }
 function draw(){
  if(!w||!h||!ctx)return;
@@ -185,15 +192,15 @@ function draw(){
   ctx.beginPath();ctx.moveTo(source[0],source[1]);ctx.lineTo(destination[0],destination[1]);ctx.strokeStyle='#8af0b399';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#cbffe4';ctx.lineWidth=2;ctx.stroke();
   const angle=Math.atan2(destination[1]-source[1],destination[0]-source[0]);ctx.beginPath();ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle-.45),destination[1]-12*Math.sin(angle-.45));ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle+.45),destination[1]-12*Math.sin(angle+.45));ctx.stroke();
  }
- const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:1;
+ const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:x.communityNearby?0:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
  points.sort((a,b)=>plane==='3d'?b.depth-a.depth||byPriority(a.row)-byPriority(b.row):byPriority(a.row)-byPriority(b.row));
  for(const o of points){
-  const {row,x,y}=o;const radi=row.current?8:row.key===selected?7:n(row.jump)?5:4;
+  const {row,x,y}=o;const radi=row.current?8:row.key===selected?7:n(row.jump)?5:row.communityNearby&&!row.completed&&!row.survey?2.5:4;
   const marketBuy=row.markets?.some(offer=>offer.side==='imports'),marketSell=row.markets?.some(offer=>offer.side==='exports');
-  const color=row.current?C.current:row.community?C.community:row.markets?.length?(marketSell&&!marketBuy?C.marketSell:C.marketBuy):row.ports?.length?C.survey:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
+  const color=row.current?C.current:row.community?C.community:row.markets?.length?(marketSell&&!marketBuy?C.marketSell:C.marketBuy):row.ports?.length?C.survey:row.communityNearby&&!row.completed&&!row.survey&&!n(row.jump)?C.nearby:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
   if(row.key===selected||row.current||row.community){for(const ring of [radi+8,radi+18]){ctx.beginPath();ctx.arc(x,y,ring,0,Math.PI*2);ctx.strokeStyle=color;ctx.globalAlpha=ring===radi+8 ? .8 : .22;ctx.lineWidth=ring===radi+8 ? 1.6 : 1;ctx.stroke()}ctx.globalAlpha=1;}
-  ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?24:10;ctx.beginPath();if(row.ports?.length&&!row.current&&!row.community){ctx.moveTo(x,y-radi-1);ctx.lineTo(x+radi+1,y);ctx.lineTo(x,y+radi+1);ctx.lineTo(x-radi-1,y);ctx.closePath();}else ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?24:row.communityNearby?0:10;ctx.beginPath();if(row.ports?.length&&!row.current&&!row.community){ctx.moveTo(x,y-radi-1);ctx.lineTo(x+radi+1,y);ctx.lineTo(x,y+radi+1);ctx.lineTo(x-radi-1,y);ctx.closePath();}else ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
   if(row.markets?.length){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle=marketBuy&&marketSell?C.marketSell:color;ctx.lineWidth=2;ctx.stroke();}
   if(row.current){ctx.strokeStyle='#ffffff88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-21,y);ctx.lineTo(x-13,y);ctx.moveTo(x+13,y);ctx.lineTo(x+21,y);ctx.moveTo(x,y-21);ctx.lineTo(x,y-13);ctx.moveTo(x,y+13);ctx.lineTo(x,y+21);ctx.stroke();}
  }
@@ -210,10 +217,12 @@ function draw(){
 }
 function update(d){
  data=d;
+ const positionKey=pos(d.position)?.join(',')||'';
+ if(nearbyOrigin&&nearbyOrigin!==positionKey){nearby=[];nearbyOrigin='';nearbyReport=null;put('nearby-status','Journal position changed. Load nearby reports again.');}
  if(portOrigin&&portOrigin!==d.system){ports=[];selectedPort=null;portOrigin='';el('port-results').replaceChildren();put('port-status','Journal system changed. Search again for nearby ports.');}
  if(marketQuery&&marketQuery.origin!==d.system){marketOffers=[];marketQuery=null;selectedMarket=null;corridors=[];selectedCorridor=null;document.body.classList.remove('market-selling');el('market-results').replaceChildren();el('corridor-results').replaceChildren();put('market-status','Journal system changed. Load reports for the new position.');}
  if(!userMode){const next=list(d.route).length?'route':list(d.history).length>=2?'history':'explore';if(next!==mode){mode=next;for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));put('modeLabel',labels[mode]);el('rows').dataset.key='';fitPending=true;}}
- const built=merge(data), newLayout=JSON.stringify([built.model.map(x=>[x.key,x.p,x.current,x.ports?.length,x.markets?.length]),built.segments.route.map(x=>x?.key)]);
+ const built=merge(data), newLayout=JSON.stringify([built.model.map(x=>[x.key,x.p,x.current,x.ports?.length,x.markets?.length,x.communityNearby]),built.segments.route.map(x=>x?.key)]);
  if(!layout||(!visible.some(x=>x.p)&&newLayout!==layout))fitPending=true;
  layout=newLayout;model=built.model;segments=built.segments;filterVisible();
  if(!model.some(x=>x.key===selected))selected=model.find(x=>x.current)?.key??null;
@@ -232,6 +241,22 @@ function update(d){
  renderReadout();
 }
 const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
+async function loadNearby(){
+ const origin=pos(data.position);
+ if(!origin){put('nearby-status','No recorded galactic coordinates yet. Enter Elite and record a system arrival first.');return;}
+ if(nearbyBusy)return;
+ nearbyBusy=true;el('nearby-load').disabled=true;put('nearby-status','Loading bounded EDSM neighborhood…');
+ try{
+  const radius=Number(el('nearby-radius').value),response=await fetch(`${remotePath('neighborhood')}?radius=${radius}`,{cache:'no-store',signal:AbortSignal.timeout(11000)});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Community map unavailable');
+  if(!pos(result.center)||result.center.join(',')!==origin.join(','))throw Error('Journal position changed during lookup');
+  nearby=list(result.systems).filter(x=>pos(x.position));nearbyOrigin=origin.join(',');nearbyReport={...result,origin:data.system||'last position'};
+  userMode=true;mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+  put('modeLabel',labels.nearby);el('rows').dataset.key='';fitPending=true;update(data);
+  put('nearby-status',`${result.plotted} EDSM-reported systems within ${radius} ly of ${data.loaded?'current':'last recorded'} ${data.system||'position'}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}. Reported stars are incomplete; absence does not establish first discovery.`);
+ }catch(error){put('nearby-status',`Nearby reports unavailable: ${error.message}. Your journal map remains usable.`)}
+ finally{nearbyBusy=false;el('nearby-load').disabled=false;}
+}
 function setScout(name,coordinates,source,primaryStar=null){
  scout={name,coordinates:pos(coordinates),source,primaryStar};selected=name.toLocaleLowerCase();fitPending=true;
  el('scout-name').value=name;el('scout-copy').disabled=false;el('scout-clear').disabled=false;
@@ -381,6 +406,7 @@ el('scout-check').addEventListener('click',locateSystem);
 el('scout-name').addEventListener('keydown',e=>{if(e.key==='Enter')locateSystem()});
 el('scout-clear').addEventListener('click',()=>{scout=null;selectedPort=null;selected=null;el('scout-copy').disabled=true;el('scout-clear').disabled=true;put('scout-result','Community marker cleared.');fitPending=true;update(data)});
 el('scout-copy').addEventListener('click',async()=>{if(!scout)return;const copied=await copySystemName(scout.name);put('scout-result',copied?`Copied ${scout.name}. Open Elite’s Galaxy Map, paste the system name, and select Plot Route.`:`Copy unavailable. Use this system name in Elite’s Galaxy Map: ${scout.name}`)});
+el('nearby-load').addEventListener('click',loadNearby);
 async function poll(){
  try {
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});
@@ -421,6 +447,7 @@ canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercanc
 canvas.addEventListener('wheel',e=>{e.preventDefault();const {x,y}=canvasPos(e);zoomAt(Math.exp(Math.max(-1,Math.min(1,-e.deltaY*.002))),x,y);},{passive:false});
 for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>{
  userMode=true;mode=b.dataset.mode;for(const t of document.querySelectorAll('[data-mode]'))t.setAttribute('aria-pressed',String(t===b));
+ if(mode==='nearby'&&!nearby.length)document.querySelector('.nearby-field').open=true;
  const rows=filterRows();if(!rows.some(x=>x.key===selected))selected=rows[0]?.key??null;
  el('rows').dataset.key='';put('modeLabel',labels[mode]);renderList();fitPending=true;drawSoon();
 });
@@ -428,7 +455,7 @@ for(const b of document.querySelectorAll('[data-plane]'))b.addEventListener('cli
  plane=b.dataset.plane;for(const t of document.querySelectorAll('[data-plane]'))t.setAttribute('aria-pressed',String(t===b));
  put('axes',planes[plane][2]);fitPending=true;drawSoon();
 });
-for(const id of ['layerRoute','layerHistory','layerFuel','layerSurvey','layerLabels','layerPorts','layerMarket'])el(id).addEventListener('change',()=>{if(id==='layerPorts'||id==='layerMarket'){el('rows').dataset.key='';renderList();fitPending=true;}drawSoon();});
+for(const id of ['layerRoute','layerHistory','layerFuel','layerSurvey','layerLabels','layerPorts','layerMarket','layerNearby'])el(id).addEventListener('change',()=>{if(id==='layerPorts'||id==='layerMarket'||id==='layerNearby'){el('rows').dataset.key='';renderList();fitPending=true;}drawSoon();});
 el('search').addEventListener('input',renderList);el('fit').addEventListener('click',()=>{fitPending=true;drawSoon();});
 el('zoomIn').addEventListener('click',()=>zoomAt(1.35));el('zoomOut').addEventListener('click',()=>zoomAt(1/1.35));
 new ResizeObserver(()=>{
