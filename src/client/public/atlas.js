@@ -42,9 +42,26 @@ function merge(d){
 }
 function choose(row,center=false){
  selected=row?.key??null;
- if(center&&row?.p){const [a,b]=planes[plane];view.cx=row.p[a];view.cy=row.p[b];fitPending=false;drawSoon();}
+ if(center&&row?.p){
+  if(plane==='3d'){const [x,y]=project3(row.p);view.cx=x;view.cy=y;}
+  else{const [a,b]=planes[plane];view.cx=row.p[a];view.cy=row.p[b];}
+  fitPending=false;drawSoon();
+ }
  for(const button of el('rows').children)button.setAttribute('aria-current',String(button.dataset.system===selected));
  renderDetails();
+ renderReadout();drawSoon();
+}
+function renderReadout(){
+ const row=model.find(x=>x.key===selected),origin=pos(data.position),range=data.routeProfile?.maxJumpRange;
+ if(!row){put('readout-kicker','NO SELECTION');put('readout-system','Select a recorded star');put('readout-distance','—');put('readout-range','—');put('readout-note','Select a point or use the system list.');return;}
+ put('readout-system',row.name);
+ if(row.current){put('readout-kicker',data.loaded?'CURRENT POSITION':'LAST RECORDED POSITION');put('readout-distance','ORIGIN');put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');put('readout-note',data.loaded?'Journal position · check ship fuel before travel':'Journal position · Elite is offline');return;}
+ put('readout-kicker',row.community?'COMMUNITY DESTINATION':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEYED SYSTEM':'JOURNAL ARRIVAL');
+ if(!origin||!row.p){put('readout-distance','DISTANCE UNKNOWN');put('readout-range','—');put('readout-note','Both systems need recorded coordinates.');return;}
+ const distance=Math.hypot(...row.p.map((v,i)=>v-origin[i]));
+ put('readout-distance',`${format(distance)} ly direct`);
+ put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');
+ put('readout-note',n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
 }
 function renderDetails(){
  const details=el('details');const row=model.find(x=>x.key===selected);
@@ -140,6 +157,11 @@ function draw(){
  ctx.strokeStyle='#91c4d12a';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
  if(visibleLayer('layerHistory')){ctx.shadowColor='#bdacffaa';ctx.shadowBlur=15;vecPath(segments.history,'#aa92ebaa',[]);ctx.shadowBlur=0;vecPath(segments.history,'#d0bdff',[]);}
  if(visibleLayer('layerRoute')){ctx.shadowColor='#69f5edaa';ctx.shadowBlur=18;vecPath(segments.route,'#57deda88',[]);ctx.shadowBlur=0;vecPath(segments.route,'#a0fff4',[]);}
+ const target=model.find(x=>x.key===selected);
+ if(target?.p&&!target.current&&pos(data.position)){
+  const a=screen(data.position),b=screen(target.p);
+  ctx.beginPath();ctx.setLineDash([3,6]);ctx.strokeStyle='#f5cb8588';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
+ }
  if(scout?.coordinates&&pos(data.position)){const a=screen(data.position),b=screen(scout.coordinates);ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='#ffdf8d99';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);}
  const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
@@ -181,6 +203,7 @@ function update(d){
  const profile=d.routeProfile||{};el('route-insight').hidden=!profile.shortLegProfile;
  if(profile.shortLegProfile)put('route-insight',`Route efficiency: ${format(profile.averageLeg)} ly per jump across ${d.remainingJumps} jumps, versus ${format(profile.maxJumpRange)} ly recorded maximum range. Check Fastest versus Economical in Elite’s Galaxy Map; confirm fuel before changing routes.`);
  renderList();drawSoon();
+ renderReadout();
 }
 const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
 function setScout(name,coordinates,source,primaryStar=null){
