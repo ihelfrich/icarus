@@ -21,6 +21,7 @@
     if (!system) return
     const input = $('market-signal-origin')
     if (!input.value.trim() || input.value === suggestedOrigin) {
+      if (input.value !== system && marketSignalLast) { marketSignalLast = null; renderMarketSignal(); $('market-signal-status').textContent = 'Recorded system changed. Search again for markets near the new position.' }
       input.value = system
       suggestedOrigin = system
     }
@@ -172,13 +173,47 @@
     if (value != null) node.textContent = String(value)
     return node
   }
+  function renderMarketField(offers, report) {
+    const field = $('market-signal-field'), plot = $('market-signal-field-plot')
+    plot.replaceChildren()
+    const rows = offers.filter(x => Number.isFinite(x.price) && x.price > 0 && Number.isFinite(x.distanceLy) && x.distanceLy >= 0).slice(0, 24)
+    field.hidden = !rows.length
+    if (!rows.length) return
+    const prices = rows.map(x => x.price), low = Math.min(...prices), high = Math.max(...prices)
+    const far = Math.max(Number(report.radiusLy) || 0, ...rows.map(x => x.distanceLy), 1)
+    const best = report.side === 'imports' ? high : low
+    put('market-signal-field-title', `${report.commodity} / ${report.side === 'imports' ? 'BUYERS' : 'SUPPLIERS'}`)
+    put('market-signal-field-count', `${rows.length} PLOTTED OF ${offers.length}${report.truncated ? ' · FIRST 100 ONLY' : ''}`)
+    put('market-signal-field-high', `${fmt(high)} cr/t`)
+    put('market-signal-field-low', `${fmt(low)} cr/t`)
+    put('market-signal-field-far', `${fmt(far)} ly`)
+    put('market-signal-field-focus', 'Tap a quote for station, volume, age and pad. Dot size represents reported volume; color represents quote age.')
+    for (const x of rows) {
+      const quote = marketNode('button', 'market-signal-dot')
+      const hours = Math.max(0, (Date.now() - Date.parse(x.updatedAt || '')) / 3600000)
+      quote.classList.add(hours <= 6 ? 'fresh' : hours <= 24 ? 'recent' : 'older')
+      if (x.price === best) quote.classList.add('best')
+      quote.type = 'button'
+      quote.style.left = `${10 + 80 * x.distanceLy / far}%`
+      quote.style.bottom = `${high === low ? 50 : 12 + 76 * (x.price - low) / (high - low)}%`
+      quote.style.setProperty('--dot-size', `${Math.min(27, 10 + Math.log10(Math.max(0, x.volume || 0) + 1) * 4)}px`)
+      quote.setAttribute('aria-label', `${x.station}, ${x.system}: ${fmt(x.price)} credits per tonne, ${fmt(x.distanceLy)} light years, ${fmt(x.volume)} tonnes reported`)
+      quote.setAttribute('aria-pressed', 'false')
+      quote.addEventListener('click', () => {
+        for (const item of plot.querySelectorAll('.market-signal-dot')) item.setAttribute('aria-pressed', String(item === quote))
+        put('market-signal-field-focus', `${x.station} / ${x.system} · ${fmt(x.price)} cr/t · ${fmt(x.volume)} t ${report.side === 'imports' ? 'demand' : 'stock'} · ${fmt(x.distanceLy)} ly · ${fmt(x.arrivalLs)} ls arrival · ${x.pad === 3 ? 'large' : x.pad === 2 ? 'medium' : x.pad === 1 ? 'small' : 'unknown'} pad · report ${age(x.updatedAt)}. Verify in Elite.`)
+      })
+      plot.append(quote)
+    }
+  }
   function renderMarketSignal() {
     const box = $('market-signal-results')
     box.replaceChildren()
-    if (!marketSignalLast) return
+    if (!marketSignalLast) { renderMarketField([], {}); return }
     const d = marketSignalLast
     const pad = Number($('market-signal-pad').value)
     const offers = (Array.isArray(d.offers) ? d.offers : []).filter(x => !pad || x.pad >= pad)
+    renderMarketField(offers, d)
     const label = d.side === 'imports' ? 'buy' : 'sell'
     box.append(marketNode('div', 'market-signal-summary', `${offers.length} reported ${label} orders · ${d.radiusLy} ly from ${d.system} · ${d.maxDaysAgo} day window${d.truncated ? ' · first 100 reports' : ''}`))
     if (!offers.length) {
@@ -256,17 +291,20 @@
     marketSignalBusy = true
     const button = $('market-signal-search'); button.disabled = true
     status.textContent = `Searching community reports around ${system}…`
+    marketSignalLast = null
+    renderMarketSignal()
     try {
       const params = new URLSearchParams({system, commodity, side:$('market-signal-side').value, radius:$('market-signal-radius').value, days:$('market-signal-days').value, volume:String(volume)})
       const response = await fetch(`/api/trade-scout?${params}`, {cache:'no-store', signal:AbortSignal.timeout(15000)})
       const data = await response.json()
       if (!response.ok) throw Error(data.error || data.message || `Market search failed (${response.status})`)
+      if ([['system',$('market-signal-origin').value.trim()],['commodity',$('market-signal-commodity').value.trim()],['side',$('market-signal-side').value],['radius',$('market-signal-radius').value],['days',$('market-signal-days').value],['volume',$('market-signal-volume').value]].some(([key,value]) => params.get(key) !== value)) { status.textContent = 'Search inputs changed while reports loaded. Search again for the current request.'; return }
       marketSignalLast = data
       renderMarketSignal()
       status.textContent = `${data.source || 'Community reports'} · checked ${age(data.checkedAt)}. Prices and volumes may have changed.`
     } catch (error) {
       marketSignalLast = null
-      $('market-signal-results').replaceChildren()
+      renderMarketSignal()
       status.textContent = `Search unavailable: ${error.message || 'Check the Mac connection and try again.'}`
     } finally { marketSignalBusy = false; button.disabled = false }
   }
@@ -368,9 +406,10 @@
   $('port-order').addEventListener('change',renderPorts)
   for(const id of ['port-service','port-pad']) $(id).addEventListener('change',()=>{if(portLast){portLast=null;$('port-results').replaceChildren();$('port-status').textContent='Search again for the selected service and pad.'}})
   $('market-signal-search').addEventListener('click', searchMarketSignal)
-  for (const button of document.querySelectorAll('[data-market-example]')) button.addEventListener('click', () => { $('market-signal-commodity').value = button.dataset.marketExample; $('market-signal-commodity').focus() })
+  for (const button of document.querySelectorAll('[data-market-example]')) button.addEventListener('click', () => { $('market-signal-commodity').value = button.dataset.marketExample; $('market-signal-commodity').dispatchEvent(new Event('input')); $('market-signal-commodity').focus() })
   $('market-signal-pad').addEventListener('change', renderMarketSignal)
-  for (const id of ['market-signal-origin','market-signal-commodity','market-signal-side','market-signal-radius','market-signal-days','market-signal-volume']) $(id).addEventListener('change', () => { if (marketSignalLast) { marketSignalLast = null; $('market-signal-results').replaceChildren(); $('market-signal-status').textContent = 'Search again to apply the changed filters.' } })
+  for (const id of ['market-signal-origin','market-signal-commodity','market-signal-side','market-signal-radius','market-signal-days','market-signal-volume']) $(id).addEventListener('change', () => { if (marketSignalLast) { marketSignalLast = null; renderMarketSignal(); $('market-signal-status').textContent = 'Search again to apply the changed filters.' } })
+  for (const id of ['market-signal-origin','market-signal-commodity','market-signal-volume']) $(id).addEventListener('input', () => { if (marketSignalLast) { marketSignalLast = null; renderMarketSignal(); $('market-signal-status').textContent = 'Search again to apply the changed filters.' } })
   for (const id of ['market-signal-origin','market-signal-commodity']) $(id).addEventListener('keydown', event => { if (event.key === 'Enter') searchMarketSignal() })
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true) })
   refresh(true)
