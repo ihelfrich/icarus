@@ -15,7 +15,7 @@ let data={}, model=[], segments={route:[],history:[]}, visible=[], mode='route',
 let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false,portOrigin='',portOriginCurrent=false,portOriginObservedAt=null;
 let marketOffers=[],marketQuery=null,selectedMarket=null,marketBusy=false;
 let corridors=[],selectedCorridor=null,corridorBusy=false;
-let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null;
+let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null,manualOrigin=null;
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -51,6 +51,7 @@ function merge(d){
   const a=add(report.name,report.position,{communityNearby:true,nearbyDistance:report.distance,nearbyStar:report.star});
   if(a&&a.scoopable==null)a.scoopable=report.scoopable;
  }
+ if(manualOrigin)add(manualOrigin.name,manualOrigin.position,{manualOrigin:true});
  const current=add(d.system,d.position,{current:true});
  if(scout?.coordinates){const a=add(scout.name,null,{community:true,communitySource:scout.source,communityStar:scout.primaryStar?.type||null});if(a&&!a.p)a.p=pos(scout.coordinates);}
  if(routes.length&&current?.p)routes.unshift({key:current.key,p:current.p});
@@ -68,27 +69,29 @@ function choose(row,center=false){
  renderReadout();drawSoon();
 }
 function renderReadout(){
- const row=model.find(x=>x.key===selected),origin=pos(data.position),range=data.routeProfile?.maxJumpRange;
+ const row=model.find(x=>x.key===selected),browsing=mode==='nearby'&&manualOrigin,origin=browsing?manualOrigin.position:pos(data.position),range=browsing?null:data.routeProfile?.maxJumpRange;
  if(!row){put('readout-kicker','NO SELECTION');put('readout-system','Select a recorded star');put('readout-distance','—');put('readout-range','—');put('readout-note','Select a point or use the system list.');return;}
  put('readout-system',row.name);
+ if(browsing&&row.manualOrigin){put('readout-kicker','BROWSE ORIGIN · EDSM');put('readout-distance','ORIGIN');put('readout-range','COMMUNITY POSITION');put('readout-note','A researched sector, not your ship position.');return;}
  if(row.current){put('readout-kicker',data.loaded?'CURRENT POSITION':'LAST RECORDED POSITION');put('readout-distance','ORIGIN');put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');put('readout-note',data.loaded?'Journal position · check ship fuel before travel':'Journal position · Elite is offline');return;}
  put('readout-kicker',row.community?'COMMUNITY DESTINATION':row.markets?.length?'MARKET REPORT SYSTEM':row.ports?.length?'REPORTED PORT SYSTEM':row.jump?'PLOTTED WAYPOINT':row.survey?'SURVEYED SYSTEM':row.communityNearby?nearbyReport?.sampled?'SAMPLED NEARBY SYSTEM':'COMMUNITY NEARBY REPORT':'JOURNAL ARRIVAL');
  if(!origin||!row.p){put('readout-distance','DISTANCE UNKNOWN');put('readout-range','—');put('readout-note','Both systems need recorded coordinates.');return;}
  const distance=Math.hypot(...row.p.map((v,i)=>v-origin[i]));
  put('readout-distance',`${format(distance)} ly direct`);
  put('readout-range',n(range)?`${format(range)} ly max recorded`:'RANGE UNKNOWN');
- put('readout-note',row.communityNearby?`Coordinates from ${nearbyReport?.source||'community reports'}; discovery status and route unverified in Elite.`:n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
+ put('readout-note',browsing?'Direct distance from the EDSM browse origin; your ship position and route are separate.':row.communityNearby?`Coordinates from ${nearbyReport?.source||'community reports'}; discovery status and route unverified in Elite.`:n(range)?distance<=range?'Within recorded range by distance; verify fuel, mass and route in Elite.':'Beyond recorded direct jump range; plot a route in Elite.':'Distance is geometric; plot and verify the route in Elite.');
 }
 function renderDetails(){
  const details=el('details');const row=model.find(x=>x.key===selected);
  if(!row){details.replaceChildren(set('p','Select a system to inspect its recorded coordinates and survey details.'));return;}
- const top=set('div',row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.markets?.length?'MARKET REPORT':row.ports?.length?'PORT REPORT':row.survey?'SURVEY RECORD':row.communityNearby?nearbyReport?.sampled?'SAMPLED NEARBY SYSTEM':'COMMUNITY NEARBY REPORT':'JOURNAL RECORD');top.className='eyebrow';
+ const top=set('div',mode==='nearby'&&row.manualOrigin?'BROWSE ORIGIN · EDSM':row.current?'LAST KNOWN POSITION':row.jump?'PLOTTED WAYPOINT':row.community?'DESTINATION PREVIEW':row.markets?.length?'MARKET REPORT':row.ports?.length?'PORT REPORT':row.survey?'SURVEY RECORD':row.communityNearby?nearbyReport?.sampled?'SAMPLED NEARBY SYSTEM':'COMMUNITY NEARBY REPORT':'JOURNAL RECORD');top.className='eyebrow';
  const info=set('dl');const add=(k,v)=>{if(v!==null&&v!==undefined&&v!==''){info.append(set('dt',k),set('dd',v));}};
  add('Coordinates',row.p?.map(format).join(' / ')); add('Star class',row.star);add('Scoopable',row.scoopable===true?'Yes':row.scoopable===false?'No':null);
  add('Jump length',n(row.leg)?format(row.leg)+' ly':null);add('Recorded visits',row.visits||null);
  if(row.arrived){const t=new Date(row.arrived);if(!Number.isNaN(t.valueOf()))add('Last arrival',t.toLocaleString());}
  add('Bodies scanned',row.survey?.scanned);add('Bodies mapped',row.survey?.mapped);add('Confirmed at sale',row.survey?.confirmed);
- if(row.communityNearby){add('Nearby report',`${format(row.nearbyDistance)} ly from ${nearbyReport?.origin||'last position'}`);add('Community star class',row.nearbyStar);add('Community source',nearbyReport?.source||'Community sample');}
+ if(row.manualOrigin&&mode==='nearby')add('Browse origin','EDSM-reported coordinates; not your ship position');
+ if(row.communityNearby){add('Nearby report',`${format(row.nearbyDistance)} ly from ${nearbyReport?.originName||'last position'}`);add('Community star class',row.nearbyStar);add('Community source',nearbyReport?.source||'Community sample');}
  if(row.community){add('Community preview',`${row.communitySource||'Community'} reported coordinates; no route plotted`);add('Community star class',row.communityStar);if(pos(data.position)&&row.p)add('Straight-line distance',format(Math.hypot(...row.p.map((v,i)=>v-data.position[i])))+' ly');}
  if(row.ports?.length){add('Reported ports',row.ports.length);add('Port stations',row.ports.slice(0,3).map(p=>p.station).join(' · '));add('Port source','Ardent community station reports');}
  if(selectedPort&&row.name===selectedPort.system){add('Selected port',selectedPort.station);add('Port type',selectedPort.type);add('Port arrival distance',n(selectedPort.arrivalLs)?format(selectedPort.arrivalLs)+' ls':null);add('Reported pad size',['','Small','Medium','Large'][selectedPort.pad]||null);if(selectedPort.updatedAt)add('Community report',new Date(selectedPort.updatedAt).toLocaleDateString());}
@@ -101,20 +104,20 @@ function renderDetails(){
  details.replaceChildren(...children);
 }
 function filterRows(){
- let sorted=model.filter(x=>mode==='route'?(x.current||n(x.jump)||x.community||visibleLayer('layerPorts')&&x.ports?.length||visibleLayer('layerMarket')&&x.markets?.length):mode==='history'?x.completed:mode==='nearby'?x.communityNearby:!!x.survey);
+ let sorted=model.filter(x=>mode==='route'?(x.current||n(x.jump)||x.community||visibleLayer('layerPorts')&&x.ports?.length||visibleLayer('layerMarket')&&x.markets?.length):mode==='history'?x.completed:mode==='nearby'?(x.communityNearby||manualOrigin&&x.manualOrigin):!!x.survey);
  const query=el('search').value.trim().toLocaleLowerCase();if(query)sorted=sorted.filter(x=>x.key.includes(query));
- sorted.sort((a,b)=>mode==='route'?(a.current?-1:b.current?1:(a.jump??Infinity)-(b.jump??Infinity)):mode==='nearby'?(a.nearbyDistance??Infinity)-(b.nearbyDistance??Infinity):String(b.arrived??'').localeCompare(String(a.arrived??'')));
+ sorted.sort((a,b)=>mode==='route'?(a.current?-1:b.current?1:(a.jump??Infinity)-(b.jump??Infinity)):mode==='nearby'?(a.manualOrigin?-1:b.manualOrigin?1:(a.nearbyDistance??Infinity)-(b.nearbyDistance??Infinity)):String(b.arrived??'').localeCompare(String(a.arrived??'')));
  return sorted;
 }
 function renderList(){
  const rows=filterRows();
  put('listSummary',rows.length?String(rows.length)+' systems'+(rows.length>200?' • showing first 200':''):mode==='nearby'?'Open Map nearby stars and load community reports.':'No systems in this view');
- const styleKey=JSON.stringify([mode,marketQuery?.commodity,marketQuery?.side,rows.slice(0,200).map(r=>[r.key,r.current,r.jump,r.community,r.communityNearby,r.nearbyDistance,r.scoopable,r.survey?.scanned,r.visits,r.distance,r.leg,r.ports?.length,r.markets?.length,r.markets?.[0]?.price])]);
+ const styleKey=JSON.stringify([mode,marketQuery?.commodity,marketQuery?.side,rows.slice(0,200).map(r=>[r.key,r.current,r.manualOrigin,r.jump,r.community,r.communityNearby,r.nearbyDistance,r.scoopable,r.survey?.scanned,r.visits,r.distance,r.leg,r.ports?.length,r.markets?.length,r.markets?.[0]?.price])]);
  if(el('rows').dataset.key!==styleKey){
   const out=document.createDocumentFragment();
   for(const row of rows.slice(0,200)){
    const b=set('button');b.type='button';b.dataset.system=row.key;
-   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):mode==='nearby'?`${format(row.nearbyDistance)} ly · ${row.current?'journal position':row.nearbyStar||'sampled position'}${row.scoopable?' · scoopable reported':''}`:(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
+   const extra=mode==='route'?(row.current?'Last known position':n(row.jump)?'Jump '+row.jump+(n(row.leg)?' · '+format(row.leg)+' ly':'')+(row.scoopable?' · Scoopable':''):row.markets?.length?row.markets.length+' market report'+(row.markets.length===1?'':'s')+' · '+format(row.markets[0].price)+' cr/t':row.ports?.length?row.ports.length+' reported port'+(row.ports.length===1?'':'s'):'Community destination preview'):mode==='history'?row.visits+' journal visit'+(row.visits===1?'':'s')+(n(row.distance)?' · '+format(row.distance)+' ly last leg':''):mode==='nearby'?row.manualOrigin?'EDSM browse origin · not ship position':`${format(row.nearbyDistance)} ly · ${row.current?'journal position':row.nearbyStar||'sampled position'}${row.scoopable?' · scoopable reported':''}`:(row.survey?.scanned??0)+' scanned · '+(row.survey?.mapped??0)+' mapped';
    const meta=set('span',extra);meta.className='metric';b.append(set('strong',row.name),meta);b.setAttribute('aria-current',String(row.key===selected));b.addEventListener('click',()=>choose(model.find(x=>x.key===b.dataset.system),true));out.append(b);
   }
   el('rows').dataset.key=styleKey;el('rows').replaceChildren(out);
@@ -122,7 +125,7 @@ function renderList(){
  renderDetails();
 }
 function fit(){
- const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)||x.community||x.ports?.length||x.markets?.length):mode==='history'?(x.current||x.completed||x.ports?.length||x.markets?.length):mode==='nearby'?(x.current||x.communityNearby):!!x.survey||x.ports?.length||x.markets?.length));
+ const pts=visible.filter(x=>x.p&&(mode==='route'?(x.current||n(x.jump)||x.community||x.ports?.length||x.markets?.length):mode==='history'?(x.current||x.completed||x.ports?.length||x.markets?.length):mode==='nearby'?(manualOrigin?x.manualOrigin||x.communityNearby:x.current||x.communityNearby):!!x.survey||x.ports?.length||x.markets?.length));
  const pool=(pts.length?pts:visible.filter(x=>x.p));
  if(!pool.length){view.cx=0;view.cy=0;view.s=1;view.center3=[0,0,0];return;}
  if(plane==='3d'){
@@ -153,7 +156,7 @@ function vecPath(arr,color,dash){
 }
 function filterVisible(){
  const routing=visibleLayer('layerRoute'), past=visibleLayer('layerHistory'), survey=visibleLayer('layerSurvey');
- visible=model.filter(r=>r.current||r.community||(routing&&n(r.jump))||(past&&r.completed)||(survey&&r.survey)||(visibleLayer('layerPorts')&&r.ports?.length)||(visibleLayer('layerMarket')&&r.markets?.length)||(visibleLayer('layerNearby')&&r.communityNearby));
+ visible=mode==='nearby'&&manualOrigin?model.filter(r=>r.manualOrigin||r.community||(visibleLayer('layerNearby')&&r.communityNearby)):model.filter(r=>r.current||r.community||(routing&&n(r.jump))||(past&&r.completed)||(survey&&r.survey)||(visibleLayer('layerPorts')&&r.ports?.length)||(visibleLayer('layerMarket')&&r.markets?.length)||(visibleLayer('layerNearby')&&r.communityNearby));
 }
 function draw(){
  if(!w||!h||!ctx)return;
@@ -177,12 +180,12 @@ function draw(){
  ctx.strokeStyle='#91c4d12a';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
  if(mode!=='nearby'&&visibleLayer('layerHistory')){ctx.shadowColor='#bdacffaa';ctx.shadowBlur=15;vecPath(segments.history,'#aa92ebaa',[]);ctx.shadowBlur=0;vecPath(segments.history,'#d0bdff',[]);}
  if(mode!=='nearby'&&visibleLayer('layerRoute')){ctx.shadowColor='#69f5edaa';ctx.shadowBlur=18;vecPath(segments.route,'#57deda88',[]);ctx.shadowBlur=0;vecPath(segments.route,'#a0fff4',[]);}
- const target=model.find(x=>x.key===selected);
+ const target=model.find(x=>x.key===selected),origin=mode==='nearby'&&manualOrigin?manualOrigin.position:pos(data.position);
  const readoutLeft=Boolean(target?.p&&screen(target.p)[0]>w*.58);
  el('plot-readout').classList.toggle('on-left',readoutLeft);
  el('map').parentElement.classList.toggle('readout-left',readoutLeft);
- if(target?.p&&!target.current&&pos(data.position)){
-  const a=screen(data.position),b=screen(target.p);
+ if(target?.p&&!target.current&&!target.manualOrigin&&origin){
+  const a=screen(origin),b=screen(target.p);
   ctx.beginPath();ctx.setLineDash([3,6]);ctx.strokeStyle='#f5cb8588';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
  }
  if(scout?.coordinates&&pos(data.position)){const a=screen(data.position),b=screen(scout.coordinates);ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='#ffdf8d99';ctx.lineWidth=1.5;ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);}
@@ -192,14 +195,14 @@ function draw(){
   ctx.beginPath();ctx.moveTo(source[0],source[1]);ctx.lineTo(destination[0],destination[1]);ctx.strokeStyle='#8af0b399';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#cbffe4';ctx.lineWidth=2;ctx.stroke();
   const angle=Math.atan2(destination[1]-source[1],destination[0]-source[0]);ctx.beginPath();ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle-.45),destination[1]-12*Math.sin(angle-.45));ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle+.45),destination[1]-12*Math.sin(angle+.45));ctx.stroke();
  }
- const byPriority=x=>x.current?5:x.key===selected?4:n(x.jump)?3:x.survey?2:x.communityNearby?0:1;
+ const byPriority=x=>x.current||x.manualOrigin?5:x.key===selected?4:n(x.jump)?3:x.survey?2:x.communityNearby?0:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
  points.sort((a,b)=>plane==='3d'?b.depth-a.depth||byPriority(a.row)-byPriority(b.row):byPriority(a.row)-byPriority(b.row));
  for(const o of points){
-  const {row,x,y}=o;const radi=row.current?8:row.key===selected?7:n(row.jump)?5:row.communityNearby&&!row.completed&&!row.survey?2.5:4;
+  const {row,x,y}=o;const radi=row.current||row.manualOrigin?8:row.key===selected?7:n(row.jump)?5:row.communityNearby&&!row.completed&&!row.survey?2.5:4;
   const marketBuy=row.markets?.some(offer=>offer.side==='imports'),marketSell=row.markets?.some(offer=>offer.side==='exports');
-  const color=row.current?C.current:row.community?C.community:row.markets?.length?(marketSell&&!marketBuy?C.marketSell:C.marketBuy):row.ports?.length?C.survey:row.communityNearby&&!row.completed&&!row.survey&&!n(row.jump)?C.nearby:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
-  if(row.key===selected||row.current||row.community){for(const ring of [radi+8,radi+18]){ctx.beginPath();ctx.arc(x,y,ring,0,Math.PI*2);ctx.strokeStyle=color;ctx.globalAlpha=ring===radi+8 ? .8 : .22;ctx.lineWidth=ring===radi+8 ? 1.6 : 1;ctx.stroke()}ctx.globalAlpha=1;}
+  const color=mode==='nearby'&&row.manualOrigin?C.community:row.current?C.current:row.community?C.community:row.markets?.length?(marketSell&&!marketBuy?C.marketSell:C.marketBuy):row.ports?.length?C.survey:row.communityNearby&&!row.completed&&!row.survey&&!n(row.jump)?C.nearby:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
+  if(row.key===selected||row.current||row.manualOrigin||row.community){for(const ring of [radi+8,radi+18]){ctx.beginPath();ctx.arc(x,y,ring,0,Math.PI*2);ctx.strokeStyle=color;ctx.globalAlpha=ring===radi+8 ? .8 : .22;ctx.lineWidth=ring===radi+8 ? 1.6 : 1;ctx.stroke()}ctx.globalAlpha=1;}
   ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?24:row.communityNearby?0:10;ctx.beginPath();if(row.ports?.length&&!row.current&&!row.community){ctx.moveTo(x,y-radi-1);ctx.lineTo(x+radi+1,y);ctx.lineTo(x,y+radi+1);ctx.lineTo(x-radi-1,y);ctx.closePath();}else ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
   if(row.markets?.length){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle=marketBuy&&marketSell?C.marketSell:color;ctx.lineWidth=2;ctx.stroke();}
   if(row.current){ctx.strokeStyle='#ffffff88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-21,y);ctx.lineTo(x-13,y);ctx.moveTo(x+13,y);ctx.lineTo(x+21,y);ctx.moveTo(x,y-21);ctx.lineTo(x,y-13);ctx.moveTo(x,y+13);ctx.lineTo(x,y+21);ctx.stroke();}
@@ -207,7 +210,7 @@ function draw(){
  if(visibleLayer('layerLabels')){
   const boxes=[];ctx.font='600 11px system-ui,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#071220';ctx.fillStyle='#e8f5ff';
   const order=[...points].reverse();
-  for(const {row,x,y} of order){if(!(row.current||row.key===selected||row.community||row.markets?.length&&(marketOffers.findIndex(p=>p.system===row.name)<5)||row.ports?.length&&(ports.findIndex(p=>p.system===row.name)<5)||(mode==='route'&&n(row.jump)&&(row.jump%3===0||row.jump===data.remainingJumps))||(mode==='history'&&row.completed)))continue;const tw=ctx.measureText(row.name).width,left=x+15,top=y-14;
+  for(const {row,x,y} of order){if(!(row.current||row.manualOrigin||row.key===selected||row.community||row.markets?.length&&(marketOffers.findIndex(p=>p.system===row.name)<5)||row.ports?.length&&(ports.findIndex(p=>p.system===row.name)<5)||(mode==='route'&&n(row.jump)&&(row.jump%3===0||row.jump===data.remainingJumps))||(mode==='history'&&row.completed)))continue;const tw=ctx.measureText(row.name).width,left=x+15,top=y-14;
    if(left+tw>w-3||top<2||boxes.some(b=>left<b.r&&left+tw>b.l&&top<b.b&&top+15>b.t))continue;
    boxes.push({l:left,r:left+tw,t:top,b:top+15});ctx.strokeText(row.name,left,y-4);ctx.fillText(row.name,left,y-4);
   }
@@ -218,11 +221,11 @@ function draw(){
 function update(d){
  data=d;
  const positionKey=pos(d.position)?.join(',')||'';
- if(nearbyOrigin&&nearbyOrigin!==positionKey){nearby=[];nearbyOrigin='';nearbyReport=null;put('nearby-status','Journal position changed. Load nearby reports again.');}
+ if(nearbyOrigin&&!manualOrigin&&nearbyOrigin!==positionKey){nearby=[];nearbyOrigin='';nearbyReport=null;put('nearby-status','Journal position changed. Load nearby reports again.');}
  if(portOrigin&&portOrigin!==d.system){ports=[];selectedPort=null;portOrigin='';el('port-results').replaceChildren();put('port-status','Journal system changed. Search again for nearby ports.');}
  if(marketQuery&&marketQuery.origin!==d.system){marketOffers=[];marketQuery=null;selectedMarket=null;corridors=[];selectedCorridor=null;document.body.classList.remove('market-selling');el('market-results').replaceChildren();el('corridor-results').replaceChildren();put('market-status','Journal system changed. Load reports for the new position.');}
  if(!userMode){const next=list(d.route).length?'route':list(d.history).length>=2?'history':'explore';if(next!==mode){mode=next;for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));put('modeLabel',labels[mode]);el('rows').dataset.key='';fitPending=true;}}
- const built=merge(data), newLayout=JSON.stringify([built.model.map(x=>[x.key,x.p,x.current,x.ports?.length,x.markets?.length,x.communityNearby]),built.segments.route.map(x=>x?.key)]);
+ const built=merge(data), newLayout=JSON.stringify([built.model.map(x=>[x.key,x.p,x.current,x.manualOrigin,x.ports?.length,x.markets?.length,x.communityNearby]),built.segments.route.map(x=>x?.key)]);
  if(!layout||(!visible.some(x=>x.p)&&newLayout!==layout))fitPending=true;
  layout=newLayout;model=built.model;segments=built.segments;filterVisible();
  if(!model.some(x=>x.key===selected))selected=model.find(x=>x.current)?.key??null;
@@ -243,27 +246,36 @@ function update(d){
 }
 const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
 function updateBeacon(){
- const box=el('field-beacon'),origin=pos(data.position),mapped=Boolean(nearbyReport&&origin&&nearbyOrigin===origin.join(','));
+ const box=el('field-beacon'),requested=el('beacon-origin').value.trim(),journal=pos(data.position);
+ const mapped=Boolean(nearbyReport&&nearbyOrigin&&(manualOrigin||journal&&nearbyOrigin===journal.join(',')));
+ const sameRequest=mapped&&(requested?manualOrigin?.name.toLocaleLowerCase()===requested.toLocaleLowerCase():!manualOrigin);
  box.classList.toggle('is-loaded',mapped);box.classList.toggle('is-busy',nearbyBusy);
- put('beacon-title',mapped?nearby.length?`${nearby.length} systems in view`:'No nearby reports in sample':origin?'Reveal the neighborhood':'Waiting for a position');
- put('beacon-description',mapped?`${nearbyReport.source||'Community reports'} · ${nearbyReport.radius} ly around ${data.system||'last position'}. Coverage is incomplete.`:origin?`Map community-reported stars around ${data.system||'your last recorded position'}. Load only when you choose.`:'Enter Elite and record a system arrival to map nearby stars.');
- put('beacon-load',nearbyBusy?'Scanning community reports…':mapped?'Refresh nearby reports ↗':'Map nearby stars ↗');
- el('beacon-load').disabled=!origin||nearbyBusy;
+ put('beacon-title',mapped?nearby.length?`${nearby.length} systems in view`:'No nearby reports in sample':requested?'Browse another sector':journal?'Reveal the neighborhood':'Choose a system to browse');
+ put('beacon-description',mapped?`${nearbyReport.source||'Community reports'} · ${nearbyReport.radius} ly around ${nearbyReport.originName}. ${manualOrigin?'Browse origin, not ship position. ':''}Coverage is incomplete.`:requested?`Look up ${requested} in EDSM, then map its reported neighbors. This does not move your ship.`:journal?`Map community-reported stars around ${data.system||'your last recorded position'}. Load only when you choose.`:'Enter a system name to browse without launching Elite.');
+ put('beacon-load',nearbyBusy?'Scanning community reports…':sameRequest?'Refresh nearby reports ↗':'Map selected sector ↗');
+ el('beacon-load').disabled=(!journal&&!requested)||nearbyBusy;
 }
 async function loadNearby(){
- const origin=pos(data.position);
- if(!origin){put('nearby-status','No recorded galactic coordinates yet. Enter Elite and record a system arrival first.');return;}
+ const requested=el('beacon-origin').value.trim(),journal=pos(data.position);
+ if(!requested&&!journal){put('nearby-status','Enter a system name in the map panel, or record a system arrival in Elite.');return;}
  if(nearbyBusy)return;
  nearbyBusy=true;el('nearby-load').disabled=true;put('nearby-status','Loading bounded EDSM neighborhood…');
  updateBeacon();
  try{
-  const radius=Number(el('nearby-radius').value),response=await fetch(`${remotePath('neighborhood')}?radius=${radius}`,{cache:'no-store',signal:AbortSignal.timeout(16000)});
+  const radius=Number(el('nearby-radius').value),query=new URLSearchParams({radius:String(radius)});
+  if(requested)query.set('name',requested);
+  const response=await fetch(`${remotePath('neighborhood')}?${query}`,{cache:'no-store',signal:AbortSignal.timeout(requested?25000:16000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Community map unavailable');
-  if(!pos(result.center)||result.center.join(',')!==origin.join(','))throw Error('Journal position changed during lookup');
-  nearby=list(result.systems).filter(x=>pos(x.position));nearbyOrigin=origin.join(',');nearbyReport={...result,origin:data.system||'last position'};
+  if(!pos(result.center))throw Error('Community map returned no coordinates');
+  if(requested&&(!result.origin?.manual||result.origin.name?.toLocaleLowerCase()!==requested.toLocaleLowerCase()))throw Error(endpoint.startsWith('/api/')?'The iPad panel needs a service refresh and re-pair for named-system browsing':'Browse origin did not match the requested system');
+  if(!requested&&result.center.join(',')!==pos(data.position)?.join(','))throw Error('Journal position changed during lookup');
+  nearby=list(result.systems).filter(x=>pos(x.position));nearbyOrigin=result.center.join(',');
+  manualOrigin=requested?{name:result.origin.name,position:result.center}:null;
+  nearbyReport={...result,originName:result.origin?.name||data.system||'last position'};
+  selected=manualOrigin?.name.toLocaleLowerCase()||data.system?.toLocaleLowerCase()||null;
   userMode=true;mode='nearby';for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
   put('modeLabel',labels.nearby);el('rows').dataset.key='';fitPending=true;update(data);
-  put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${data.loaded?'current':'last recorded'} ${data.system||'position'}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} Absence does not establish first discovery.`);
+  put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${requested?'EDSM browse origin':data.loaded?'current journal':'last recorded'} ${nearbyReport.originName}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} ${requested?'This is not your ship position. ':''}Absence does not establish first discovery.`);
  }catch(error){put('nearby-status',`Nearby reports unavailable: ${error.message}. Your journal map remains usable.`)}
  finally{nearbyBusy=false;el('nearby-load').disabled=false;updateBeacon();}
 }
@@ -419,6 +431,8 @@ el('scout-clear').addEventListener('click',()=>{scout=null;selectedPort=null;sel
 el('scout-copy').addEventListener('click',async()=>{if(!scout)return;const copied=await copySystemName(scout.name);put('scout-result',copied?`Copied ${scout.name}. Open Elite’s Galaxy Map, paste the system name, and select Plot Route.`:`Copy unavailable. Use this system name in Elite’s Galaxy Map: ${scout.name}`)});
 el('nearby-load').addEventListener('click',loadNearby);
 el('beacon-load').addEventListener('click',loadNearby);
+el('beacon-origin').addEventListener('input',updateBeacon);
+el('beacon-origin').addEventListener('keydown',e=>{if(e.key==='Enter')loadNearby()});
 async function poll(){
  try {
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});

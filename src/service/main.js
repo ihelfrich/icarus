@@ -199,8 +199,20 @@ if (DEVELOPMENT) {
     if (req.method !== 'GET') { res.writeHead(405); return res.end() }
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
     try {
-      const radius = Number(new URL(req.url, 'http://127.0.0.1').searchParams.get('radius') || 20)
-      res.end(JSON.stringify(await neighborhoodLookup(journeyReader().position, radius)))
+      const query = new URL(req.url, 'http://127.0.0.1').searchParams
+      const radius = Number(query.get('radius') || 20)
+      const requested = query.get('name')?.trim()
+      const journey = journeyReader()
+      let position = journey.position
+      let origin = {name: journey.system || null, source: 'Elite journal', manual: false, observedAt: journey.positionObservedAt || null}
+      if (requested) {
+        const found = await edsmLookup(requested)
+        if (!found.known || !found.coordinates) throw Object.assign(new Error('No EDSM coordinates for that system'), {status: 404})
+        position = [found.coordinates.x, found.coordinates.y, found.coordinates.z]
+        origin = {name: found.name, source: 'EDSM community report', manual: true, observedAt: found.checkedAt}
+      }
+      const result = await neighborhoodLookup(position, radius)
+      res.end(JSON.stringify({...result, origin}))
     } catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error: e.message || 'Nearby community map unavailable'})) }
   }
   const tradeLookup = require('./ardent').createTradeLookup()

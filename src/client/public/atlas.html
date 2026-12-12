@@ -43,6 +43,8 @@
         <div class="field-beacon" id="field-beacon" aria-live="polite">
           <span class="beacon-index">SECTOR / 01</span>
           <div class="beacon-copy"><strong id="beacon-title">Reveal the neighborhood</strong><p id="beacon-description">Map community-reported stars around your last recorded system. Load only when you choose.</p></div>
+          <label class="beacon-origin" for="beacon-origin">Browse from system <span>Leave blank for journal position</span></label>
+          <input id="beacon-origin" type="search" maxlength="100" placeholder="e.g. Sol" autocomplete="off" spellcheck="false">
           <button type="button" id="beacon-load">Map nearby stars <span aria-hidden="true">↗</span></button>
         </div>
         <div class="plot-readout" id="plot-readout" aria-live="polite">
