@@ -7,6 +7,7 @@
   let data = null
   let filter = 'all'
   let busy = false
+  let hadTransactions = false
 
   function render() {
     if (!data) return
@@ -44,6 +45,8 @@
       const response = await fetch('/cockpit/economy', {cache:'no-store', signal:AbortSignal.timeout(5000)})
       if (!response.ok) throw Error('unavailable')
       data = await response.json()
+      if (data.transactions.length && !hadTransactions) $('ledger-panel').open = true
+      hadTransactions = data.transactions.length > 0
       render()
     } catch {
       $('ledger-coverage').textContent = 'LEDGER UNAVAILABLE'
