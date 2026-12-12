@@ -77,15 +77,15 @@
     put('route-jumps', d.aligned ? fmt(d.remainingJumps) : null)
     put('route-distance', d.aligned ? fmt(d.remainingDistance) : null)
     put('route-scoop', d.nextScoop ? d.nextScoop.system : null)
-    put('route-scoop-detail', !d.aligned ? 'No plotted route' : d.fuel && d.fuel.hasScoop ? d.nextScoop ? `${d.nextScoop.jump} jump(s) · ${d.nextScoop.star || 'star unknown'}` : 'No confirmed scoopable primary' : 'Fuel scoop not verified')
+    put('route-scoop-detail', !d.aligned ? 'No plotted route' : d.fuel?.hasScoop && d.fuel?.scoopEnabled !== false ? d.nextScoop ? `${d.nextScoop.jump} jump(s) · ${d.nextScoop.star || 'star unknown'}` : 'No confirmed scoopable primary' : d.fuel?.scoopEnabled === false ? 'Fuel scoop recorded as disabled' : d.fuel?.hasScoop === false ? 'No scoop in recorded loadout' : 'Fuel scoop not verified')
     const fuel = d.fuel || {}
-    put('route-margin', d.loaded && fuel.main != null && fuel.reserve != null ? `${fmt(fuel.main - fuel.reserve)} t` : null)
+    put('route-margin', fuel.usable && fuel.main != null && fuel.reserve != null ? `${fmt(fuel.main - fuel.reserve)} t` : null)
     const done = d.aligned ? d.completedRouteLegs : 0
     const total = d.aligned ? d.totalRouteLegs : 0
     put('route-progress', total ? `${done} / ${total} legs completed` : 'No aligned exported route')
     $('route-fill').style.width = total ? `${Math.max(0, Math.min(100, done / total * 100))}%` : '0%'
     itemList('route-list', Array.isArray(d.route) ? d.route.slice(0, 12) : [], 'No route exported from Elite.', (li, r) => pair(li, r.system || 'Unknown system', `${r.star || 'Star unknown'} · ${r.scoopable === true ? 'scoopable' : r.scoopable === false ? 'not scoopable' : 'scoop unknown'}`))
-    $('notice').textContent = d.loaded ? d.aligned ? 'Route follows Elite’s exported NavRoute.json. Fuel estimates use recorded jumps.' : 'Plot or replot a route in Elite to align the journey display.' : 'Elite is closed. Port search uses your last recorded system; exported route and fuel values are historical.'
+    $('notice').textContent = d.loaded ? d.aligned ? fuel.highObservedPerJump != null && fuel.unprofiledLegsToScoop ? 'Fuel to the next scoop is unverified: at least one route leg exceeds your sampled jump distance or lacks coordinates. Check Elite’s fuel indicator.' : 'Route follows Elite’s exported NavRoute.json. Fuel estimates use recorded jumps.' : 'Plot or replot a route in Elite to align the journey display.' : 'Elite is closed. Port search uses your last recorded system; exported route and fuel values are historical.'
   }
   function renderPorts() {
     const box = $('port-results'); box.replaceChildren()
