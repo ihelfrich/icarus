@@ -54,11 +54,24 @@
     window.updateCommandScope?.(journey)
     const fuel = typeof s.Fuel?.FuelMain === 'number' ? s.Fuel.FuelMain : journey?.fuel?.main
     const capacity = journey?.fuel?.capacity
+    const fuelUsable = loaded && journey?.fuel?.usable === true && !stale
     put('fuel', typeof fuel === 'number' ? `${num(fuel)} t` : '—')
-    put('fuel-capacity', typeof capacity === 'number' ? `OF ${num(capacity)} T` : 'CAPACITY UNKNOWN')
+    put('fuel-capacity', fuelUsable ? typeof capacity === 'number' ? `OF ${num(capacity)} T` : 'CAPACITY UNKNOWN' : typeof fuel === 'number' ? 'LAST RECORDED' : 'NO FUEL RECORD')
     const fraction = typeof fuel === 'number' && typeof capacity === 'number' && capacity > 0 ? Math.max(0, Math.min(1, fuel / capacity)) : 0
     $('fuel-arc').style.strokeDashoffset = String(427.3 * (1 - fraction))
     $('fuel-arc').style.stroke = fraction < .25 ? '#f0bd88' : '#70e5e0'
+    document.querySelector('.ship').classList.toggle('fuel-stale', !fuelUsable)
+    $('transit-fill').style.width = `${Math.round(fraction * 100)}%`
+    const reserve = journey?.fuel?.reserve
+    $('transit-reserve').style.display = typeof reserve === 'number' && capacity > 0 ? 'block' : 'none'
+    if (typeof reserve === 'number' && capacity > 0) $('transit-reserve').style.left = `${Math.max(0, Math.min(100, reserve / capacity * 100))}%`
+    put('transit-fuel-label', typeof fuel === 'number' && typeof capacity === 'number' ? `${fuelUsable ? 'CURRENT' : 'LAST RECORDED'} ${num(fuel)} / ${num(capacity)} T` : 'FUEL RECORD UNAVAILABLE')
+    put('transit-reserve-label', typeof reserve === 'number' ? `${num(reserve)} t` : 'Unverified')
+    put('transit-scoop', journey?.fuel?.hasScoop === true ? 'Fitted' : journey?.fuel?.hasScoop === false ? 'Not fitted' : 'Unverified')
+    const nextLeg = journey?.aligned && Array.isArray(journey.route) ? journey.route[0] : null
+    put('transit-leg', nextLeg ? typeof nextLeg.distance === 'number' ? `${num(nextLeg.distance)} ly` : 'Distance unknown' : 'No plotted leg')
+    put('transit-state', !loaded ? 'HISTORICAL RECORD' : !fuelUsable ? 'CHECK FUEL IN ELITE' : nextLeg ? 'ROUTE EXPORTED' : 'AWAITING ROUTE')
+    put('transit-advice', !loaded ? 'Commander offline. These are the last recorded readings; verify fuel in Elite before departure.' : !fuelUsable ? 'Fuel telemetry is older than the planning window. Use the in-game gauge before jumping.' : journey?.routeAvailable && !journey.aligned ? 'The exported route does not start at this system. Replot it in Elite.' : !nextLeg ? 'Plot a route in Elite to see the next leg and fuel stops.' : fuel <= reserve ? 'Fuel is at or below the planning reserve. Refuel before the next jump.' : journey?.nextScoop ? `Next scoopable star in ${journey.nextScoop.jump} jump${journey.nextScoop.jump === 1 ? '' : 's'}. Check Journey for the full fuel plan.` : 'Next leg is recorded. Check Journey for fuel stops and route conditions.')
     const pips = Array.isArray(s.Pips) ? s.Pips.map(value => value / 2) : []
     for (const [index, id] of ['sys', 'eng', 'wep'].entries()) { put(id + '-value', typeof pips[index] === 'number' ? pips[index] : '—'); $(id + '-bar').style.width = typeof pips[index] === 'number' ? `${Math.max(0, Math.min(100, pips[index] / 4 * 100))}%` : '0%' }
     put('cargo', typeof s.Cargo === 'number' ? `${num(s.Cargo)} / ${d.cargoCapacity ?? '—'} t` : '—')

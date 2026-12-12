@@ -36,6 +36,12 @@
         <div class="fuel-instrument"><svg viewBox="0 0 180 180" role="img" aria-label="Fuel capacity gauge"><circle class="gauge-track" cx="90" cy="90" r="68"/><circle id="fuel-arc" class="gauge-arc" cx="90" cy="90" r="68"/><circle class="gauge-inner" cx="90" cy="90" r="52"/></svg><div class="fuel-readout"><span>MAIN TANK</span><strong id="fuel">—</strong><small id="fuel-capacity">CAPACITY UNKNOWN</small></div></div>
         <div class="power"><span class="small-label">POWER DISTRIBUTION</span><div class="pip"><span>SYS</span><div><i id="sys-bar"></i></div><strong id="sys-value">—</strong></div><div class="pip"><span>ENG</span><div><i id="eng-bar"></i></div><strong id="eng-value">—</strong></div><div class="pip"><span>WEP</span><div><i id="wep-bar"></i></div><strong id="wep-value">—</strong></div><div class="power-note">Elite's last exported distributor state</div></div>
       </div>
+      <div class="transit" aria-label="Fuel and route readiness">
+        <div class="transit-head"><span>TRANSIT ENVELOPE</span><span id="transit-state">AWAITING FLIGHT DATA</span></div>
+        <div class="transit-tank"><div class="transit-track"><i id="transit-fill"></i><b id="transit-reserve"></b></div><div class="transit-tank-ends"><span>EMPTY</span><span id="transit-fuel-label">LAST FUEL RECORD UNAVAILABLE</span><span>FULL</span></div></div>
+        <div class="transit-readouts"><div><small>PLANNING RESERVE</small><strong id="transit-reserve-label">—</strong></div><div><small>FUEL SCOOP</small><strong id="transit-scoop">—</strong></div><div><small>NEXT ROUTE LEG</small><strong id="transit-leg">—</strong></div></div>
+        <p id="transit-advice">Load your commander to see route and fuel guidance.</p>
+      </div>
       <div class="ship-foot"><div><small>CARGO</small><strong id="cargo">—</strong></div><div><small>FIRE GROUP</small><strong id="firegroup">—</strong></div><div><small>MAX JUMP RANGE</small><strong id="jump-range">—</strong></div></div>
       <a class="ship-link" href="/ship-systems.html">Inspect ship systems <span>↗</span></a>
     </div>
