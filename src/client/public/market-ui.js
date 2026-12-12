@@ -2,7 +2,8 @@
   'use strict'
   const $ = id => document.getElementById(id)
   const fmt = value => Number.isFinite(value) ? new Intl.NumberFormat().format(value) : '—'
-  let snapshot = null, autoOrigin = '', wasAvailable = false, busy = false, runTouched = false, lastMarketKey = '', currentSystem = ''
+  let snapshot = null, autoOrigin = '', wasAvailable = false, busy = false, runTouched = false, lastMarketKey = '', currentSystem = '', page = 0
+  const pageSize = 30
   function renderTable() {
     if (!snapshot) return
     const query = $('search').value.trim().toLowerCase(), sort = $('sort').value
@@ -10,13 +11,18 @@
     if (sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name))
     else items.sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1) || a.name.localeCompare(b.name))
     $('count').textContent = fmt(items.length)
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize))
+    page = Math.min(page, totalPages - 1)
+    $('market-page').textContent = `${items.length ? page + 1 : 0} / ${items.length ? totalPages : 0} · ${fmt(items.length)} matching`
+    $('market-prev').disabled = page === 0
+    $('market-next').disabled = page >= totalPages - 1 || !items.length
     const body = $('rows'); body.replaceChildren()
     if (!items.length) {
       const tr = document.createElement('tr'), td = document.createElement('td')
       td.colSpan = 7; td.className = 'trade-empty'; td.textContent = 'No commodities match this search.'; tr.append(td); body.append(tr); return
     }
     const fragment = document.createDocumentFragment()
-    for (const item of items) {
+    for (const item of items.slice(page * pageSize, (page + 1) * pageSize)) {
       const tr = document.createElement('tr')
       for (const [index, value] of [item.name, item.category, fmt(item.buy), fmt(item.sell), fmt(item.stock), fmt(item.demand), fmt(item.mean)].entries()) {
         const td = document.createElement('td'); td.textContent = value
@@ -76,6 +82,7 @@
       $('notice').textContent = `${data.reason || 'No station market export.'} Nearby community search is available above.`
       $('station').textContent = 'No local station price sheet'
       $('count').textContent = '—'; $('age').textContent = '—'; $('market').textContent = '—'
+      $('market-page').textContent = '0 / 0'; $('market-prev').disabled = true; $('market-next').disabled = true
       const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 7; td.className = 'trade-empty'; td.textContent = 'Open a station commodity market in Elite to load prices.'; tr.append(td); $('rows').replaceChildren(tr)
       return
     }
@@ -105,8 +112,10 @@
       else $('notice').textContent = 'Local station export unavailable. Community search remains available.'
     } finally { busy = false }
   }
-  $('search').addEventListener('input', renderTable)
-  $('sort').addEventListener('change', renderTable)
+  $('search').addEventListener('input', () => { page = 0; renderTable() })
+  $('sort').addEventListener('change', () => { page = 0; renderTable() })
+  $('market-prev').addEventListener('click', () => { if (page > 0) { page--; renderTable() } })
+  $('market-next').addEventListener('click', () => { page++; renderTable() })
   $('refresh').addEventListener('click', refresh)
   $('run-tons').addEventListener('input', event => { if (event.isTrusted) runTouched = true })
   for (const button of document.querySelectorAll('[data-example]')) button.addEventListener('click', () => { $('scout-commodity').value = button.dataset.example; $('scout-commodity').focus() })
