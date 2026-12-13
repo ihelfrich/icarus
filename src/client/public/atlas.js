@@ -310,7 +310,17 @@ async function loadNearby(options){
  nearbyBusy=true;el('nearby-load').disabled=true;put('nearby-status','Loading bounded EDSM neighborhood…');
  updateBeacon();
  try{
-  const radius=Number(el('nearby-radius').value),query=new URLSearchParams({radius:String(radius)});
+  const byJumpRange=el('nearby-radius').value==='jumps';
+  let jumpNote='';
+  let radius;
+  if(byJumpRange){
+   const range=data.routeProfile?.maxJumpRange;
+   if(!n(range)||range<=0){put('nearby-status','Your ship’s recorded max jump range is unknown yet. Jump at least once in Elite, or pick a fixed radius.');nearbyBusy=false;el('nearby-load').disabled=false;updateBeacon();return;}
+   const desired=range*2;
+   radius=desired<=20?20:desired<=40?40:80;
+   jumpNote=` · ≈2 jumps at ${format(range)} ly max recorded range (${format(desired)} ly), capped to the nearest supported search radius`;
+  }else radius=Number(el('nearby-radius').value);
+  const query=new URLSearchParams({radius:String(radius)});
   if(requested)query.set('name',requested);
   const response=await fetch(`${remotePath('neighborhood')}?${query}`,{cache:'no-store',signal:AbortSignal.timeout(requested?25000:16000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Community map unavailable');
@@ -332,7 +342,7 @@ async function loadNearby(options){
    selected=filterRows()[0]?.key??null;put('modeLabel',labels.nearby);el('rows').dataset.key='';
    renderList();fitPending=true;drawSoon();
   }
-  put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${requested?'EDSM browse origin':data.loaded?'current journal':'last recorded'} ${nearbyReport.originName}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} ${requested?'This is not your ship position. ':''}Absence does not establish first discovery.`);
+  put('nearby-status',`${result.plotted} nearby systems from ${result.source||'community reports'} within ${radius} ly of ${requested?'EDSM browse origin':data.loaded?'current journal':'last recorded'} ${nearbyReport.originName}${jumpNote}${result.truncated?` · nearest ${result.plotted} of ${result.returned} shown`:''}${result.sampled?` · ${result.successfulProbes}/${result.probes} probes answered`:''}. ${result.sampled?'Sparse sample only.':'Community coverage is incomplete.'} ${requested?'This is not your ship position. ':''}Absence does not establish first discovery.`);
  }catch(error){put('nearby-status',`Nearby reports unavailable: ${error.message}. Your journal map remains usable.`)}
  finally{nearbyBusy=false;el('nearby-load').disabled=false;updateBeacon();}
 }
