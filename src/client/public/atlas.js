@@ -16,6 +16,7 @@ let scout=null,ports=[],selectedPort=null,portBusy=false,scoutBusy=false,portOri
 let marketOffers=[],marketQuery=null,selectedMarket=null,marketBusy=false;
 let corridors=[],selectedCorridor=null,corridorBusy=false;
 let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null,manualOrigin=null,automaticNearbyKey='';
+let quickAction='journey';
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
 const visibleLayer=k=>el(k).checked;
@@ -101,6 +102,7 @@ function renderDetails(){
  if(row.markets?.length){const offer=selectedMarket?.system===row.name?selectedMarket:row.markets[0];add('Market orders',row.markets.length);add(offer.side==='imports'?'Station buying':'Station selling',offer.station);add('Reported price',`${format(offer.price)} cr/t`);add(offer.side==='imports'?'Reported demand':'Reported stock',`${format(offer.volume)} t`);add('Station arrival',n(offer.arrivalLs)?format(offer.arrivalLs)+' ls':null);add('Report age',reportAge(offer.updatedAt));add('Commodity',marketQuery?.commodity);add('Market source','Ardent / EDDN player reports');}
  const children=[top,set('h3',row.name),info];
  if(row.communityNearby){const copy=set('button','Copy system for Elite ↗');copy.type='button';copy.className='nearby-copy';copy.addEventListener('click',async()=>{const ok=await copySystemName(row.name);put('nearby-status',ok?`Copied ${row.name}. Paste it into Elite’s Galaxy Map and plot the route there.`:`Copy unavailable. Enter ${row.name} in Elite’s Galaxy Map.`)});children.push(copy);}
+ if(row.name&&!row.current){const view=set('a','View stars & planets ↗');view.href=`/system-atlas.html?system=${encodeURIComponent(row.name)}${endpoint.startsWith('/api/')?'&surface=touch':''}`;view.className='nearby-copy';children.push(view);}
  const highlights=list(row.survey?.highlights);
  if(highlights.length){const highlight=highlights.slice(0,5).map(x=>x.name+(x.terraformable?' (terraformable)':'')).join(' • ');children.push(set('p',highlight));}
  if(!row.p)children.push(set('p','No coordinates recorded for this system in the available data.'));
@@ -259,15 +261,26 @@ function update(d){
  if(!layout||(!visible.some(x=>x.p)&&newLayout!==layout))fitPending=true;
  layout=newLayout;model=built.model;segments=built.segments;filterVisible();
  if(!model.some(x=>x.key===selected))selected=model.find(x=>x.current)?.key??null;
- put('system',d.system||'—');
- if(list(d.route).length){
-  put('destination-label','PLOTTED DESTINATION');put('jumps-label','JUMPS REMAINING');put('distance-label','DISTANCE REMAINING');
-  put('destination',d.destination||'—');put('jumps',format(d.remainingJumps));put('distance',n(d.remainingDistance)?format(d.remainingDistance)+' ly':'—');
+ put('position-label',d.loaded?'CURRENT JOURNAL SYSTEM':'LAST JOURNAL POSITION');
+ put('system',d.system||'Position unknown');
+ const observed=Date.parse(d.positionObservedAt||'');
+ put('position-note',Number.isFinite(observed)?`${d.loaded?'Arrived':'Last recorded'} ${new Date(observed).toLocaleString()}`:'Arrival time unavailable');
+ const fuel=d.fuel||{},fuelKnown=n(fuel.main)&&n(fuel.capacity);
+ put('fuel-label',fuel.usable?'FUEL / PLANNING':'LAST FUEL REPORT');
+ put('fuel-value',fuelKnown?`${format(fuel.main)} / ${format(fuel.capacity)} t`:'No tank reading');
+ put('fuel-note',fuel.usable?`${n(fuel.reserve)?format(fuel.reserve)+' t reserve · ':''}${fuel.hasScoop===true?'scoop recorded':fuel.hasScoop===false?'no scoop recorded':'scoop unverified'}`:fuelKnown?'Historical reading · verify in Elite':'Fuel state unavailable');
+ if(d.aligned&&list(d.route).length){
+  put('destination-label','PLOTTED IN ELITE');put('destination',d.destination||'Route destination unknown');
+  put('route-note',`${format(d.remainingJumps)} jumps · ${n(d.remainingDistance)?format(d.remainingDistance)+' ly':'distance unknown'} remaining`);
+ }else if(d.routeAvailable){
+  put('destination-label','ROUTE EXPORTED');put('destination','Route not aligned');put('route-note','Check the current leg in Elite’s Galaxy Map');
  }else{
-  const history=list(d.history),distance=history.reduce((sum,item)=>sum+(n(item.distance)?item.distance:0),0);
-  put('destination-label','FIRST RECORDED SYSTEM');put('jumps-label','ARRIVALS RECORDED');put('distance-label','JOURNAL JUMP DISTANCE');
-  put('destination',history[0]?.system||'—');put('jumps',history.length||'—');put('distance',distance?format(distance)+' ly':'—');
+  put('destination-label','FLIGHT PLAN');put('destination','No plotted route');put('route-note','Plot a route in Elite’s Galaxy Map');
  }
+ const warning=list(d.alerts).find(a=>a.level==='warning');
+ quickAction=warning||d.aligned&&list(d.route).length||!pos(d.position)?'journey':'port';
+ put('quick-action',warning?'Review flight plan ↗':quickAction==='journey'?'Inspect journey ↗':'Find nearest port ↗');
+ put('action-note',warning?warning.text:d.aligned&&list(d.route).length?'Check next leg, scoop and reserve':quickAction==='port'?'Search from the recorded system; plot in Elite':'Record a position to search nearby ports');
  const profile=d.routeProfile||{};el('route-insight').hidden=!profile.shortLegProfile;
  if(profile.shortLegProfile)put('route-insight',`Route efficiency: ${format(profile.averageLeg)} ly per jump across ${d.remainingJumps} jumps, versus ${format(profile.maxJumpRange)} ly recorded maximum range. Check Fastest versus Economical in Elite’s Galaxy Map; confirm fuel before changing routes.`);
  renderList();drawSoon();
@@ -488,12 +501,17 @@ el('nearby-load').addEventListener('click',loadNearby);
 el('beacon-load').addEventListener('click',loadNearby);
 el('beacon-origin').addEventListener('input',updateBeacon);
 el('beacon-origin').addEventListener('keydown',e=>{if(e.key==='Enter')loadNearby()});
+el('quick-action').addEventListener('click',()=>{
+ if(quickAction==='journey'){location.href=endpoint.startsWith('/api/')?'/journey.html?surface=touch':'/journey.html';return;}
+ const field=document.querySelector('.nearest');field.open=true;field.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+});
 async function poll(){
  try {
   const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4500)});
   if(!r.ok)throw Error('Unavailable');
   const d=await r.json();if(!d||Array.isArray(d)||typeof d!=='object'||d.error)throw Error('Invalid telemetry');
-  const key=JSON.stringify([d.system,d.position,d.destination,d.route,d.history,d.explorer?.systems,d.loaded,d.remainingJumps,d.remainingDistance]);
+  const fuel=d.fuel||{};
+  const key=JSON.stringify([d.system,d.position,d.positionObservedAt,d.destination,d.route,d.history,d.explorer?.systems,d.loaded,d.aligned,d.routeAvailable,d.remainingJumps,d.remainingDistance,d.alerts,[fuel.main,fuel.capacity,fuel.usable,fuel.reserve,fuel.hasScoop]]);
   if(key!==lastDataKey){lastDataKey=key;update(d);}
   const positionKey=pos(d.position)?.join(',')||'';
   if(!d.loaded&&!list(d.route).length&&positionKey&&!userMode&&!inboundScout&&!el('beacon-origin').value.trim()&&automaticNearbyKey!==positionKey){

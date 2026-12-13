@@ -14,11 +14,11 @@
   <div class="signal"><i></i><span id="status" aria-live="polite">Waiting for journal</span></div>
 </header>
 <main>
-  <section class="telemetry" aria-label="Route summary">
-    <div><small>LAST KNOWN SYSTEM</small><strong id="system">—</strong></div>
-    <div><small id="destination-label">PLOTTED DESTINATION</small><strong id="destination">—</strong></div>
-    <div><small id="jumps-label">JUMPS REMAINING</small><strong id="jumps">—</strong></div>
-    <div><small id="distance-label">DISTANCE REMAINING</small><strong id="distance">—</strong></div>
+  <section class="telemetry" aria-label="Flight decision strip">
+    <div><small id="position-label">LAST JOURNAL POSITION</small><strong id="system">—</strong><span id="position-note">Waiting for a system record</span></div>
+    <div><small id="fuel-label">FUEL RECORD</small><strong id="fuel-value">—</strong><span id="fuel-note">No tank reading yet</span></div>
+    <div><small id="destination-label">FLIGHT PLAN</small><strong id="destination">—</strong><span id="route-note">Waiting for journal route</span></div>
+    <div class="telemetry-action"><small>NEXT DECISION</small><button id="quick-action" type="button">Open journey ↗</button><span id="action-note">Check ship state before travel</span></div>
   </section>
   <div id="route-insight" class="route-insight" hidden></div>
   <div class="workspace">

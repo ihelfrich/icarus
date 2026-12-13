@@ -5,7 +5,16 @@
   const touch = new URLSearchParams(location.search).get('surface') === 'touch'
   const explorerEndpoint = touch ? '/api/explorer' : '/cockpit/explorer'
   const communityEndpoint = touch ? '/api/edsm-bodies' : '/cockpit/edsm-bodies'
+  const previewName = new URLSearchParams(location.search).get('system')
   if (touch) $('back').href = '/atlas.html?surface=touch'
+  if (previewName) {
+    document.title = `${previewName} · System Atlas · Elite Cockpit`
+    $('system-name').textContent = `Community preview · ${previewName}`
+    $('notice').textContent = `COMMUNITY PREVIEW · NOT YOUR CURRENT LOCATION · EDSM reports only, no journal data for this system`
+    $('refresh').hidden = true
+    document.querySelector('.survey-brief').style.display = 'none'
+    document.querySelector('.metrics').style.display = 'none'
+  }
   const fmt = x => typeof x === 'number' && Number.isFinite(x) ? new Intl.NumberFormat(undefined, {maximumFractionDigits: 1}).format(x) : '—'
   const orbitDistance = metres => {
     if (typeof metres !== 'number' || !Number.isFinite(metres) || metres < 0) return null
@@ -259,7 +268,13 @@
   $('filter').addEventListener('input', list)
   $('refresh').addEventListener('click', refresh)
   $('community-load').addEventListener('click', loadCommunity)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
-  refresh()
-  setInterval(() => { if (!document.hidden) refresh() }, 10000)
+  if (previewName) {
+    current = previewName
+    list(); draw()
+    loadCommunity()
+  } else {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+    refresh()
+    setInterval(() => { if (!document.hidden) refresh() }, 10000)
+  }
 })()
