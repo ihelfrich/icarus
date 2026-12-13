@@ -1,3 +1,33 @@
+/*
+ * Starfield dust is anchored to .layout__background (the app's own existing
+ * full-viewport backdrop div, position:absolute; z-index:-1), NOT to
+ * body::before/::after. body::before is a reserved pseudo-element already
+ * driving the CRT scanline effect in fx/fx.css
+ * (html[data-fx-crt="true"] body::before, position:fixed; z-index:10010,
+ * always on via data-fx-crt='true' in _document.js). A prior attempt placed
+ * the starfield on body::before, whose !important background hijacked that
+ * full-viewport z-index:10010 box and painted over the entire app (black
+ * screen with correct DOM underneath, confirmed via getComputedStyle).
+ * Using .layout__background::after instead stays inside that div's own
+ * local stacking context, painting only behind .layout__main (z-index:10).
+ */
+.layout__background::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgba(255,255,255,.9), transparent 60%),
+    radial-gradient(1px 1px at 68% 14%, rgba(255,255,255,.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 40% 68%, rgba(180,220,255,.8), transparent 60%),
+    radial-gradient(1px 1px at 86% 52%, rgba(255,255,255,.6), transparent 60%),
+    radial-gradient(1px 1px at 8% 82%, rgba(255,255,255,.5), transparent 60%),
+    radial-gradient(1.5px 1.5px at 55% 40%, rgba(150,255,255,.6), transparent 60%),
+    radial-gradient(1px 1px at 30% 92%, rgba(255,255,255,.5), transparent 60%),
+    radial-gradient(1px 1px at 93% 88%, rgba(255,255,255,.6), transparent 60%);
+  background-repeat: no-repeat;
+  opacity: .7;
+  pointer-events: none;
+}
 .layout__full-width {
   position: relative;
 }
@@ -48,5 +78,5 @@ table tbody tr:hover td {
   background: rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .08);
 }
 @media (prefers-reduced-motion: reduce) {
-  body::before, body::after { animation: none !important; }
+  .layout__background::after { animation: none !important; }
 }
