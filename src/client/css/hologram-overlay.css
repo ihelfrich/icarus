@@ -1,0 +1,52 @@
+.layout__full-width {
+  position: relative;
+}
+.layout__full-width::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-left: 2px solid var(--color-secondary);
+  border-top: 2px solid var(--color-secondary);
+  opacity: .8;
+  pointer-events: none;
+  z-index: 2;
+}
+.layout__full-width::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-right: 2px solid var(--color-secondary);
+  border-bottom: 2px solid var(--color-secondary);
+  opacity: .8;
+  pointer-events: none;
+  z-index: 2;
+}
+button, .button {
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 100%, 8px 100%);
+  transition: box-shadow .15s ease;
+}
+button:hover:not(:disabled), .button:hover:not(.button--disabled) {
+  box-shadow: 0 0 16px rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .6), 0 0 1.5rem .5rem rgba(0,0,0,.3) inset !important;
+}
+input, select, textarea {
+  border-radius: 0 !important;
+}
+table thead tr th {
+  position: relative;
+}
+table thead tr {
+  box-shadow: 0 1px 0 rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .4);
+}
+table tbody tr:hover td {
+  background: rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .08);
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before, body::after { animation: none !important; }
+}

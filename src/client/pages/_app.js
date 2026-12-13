@@ -4,6 +4,7 @@ import { SocketProvider, eventListener } from 'lib/socket'
 import { loadColorSettings, saveColorSettings } from 'components/settings'
 import '../public/fonts/icarus-terminal/icarus-terminal.css'
 import '../css/main.css'
+import '../css/hologram-overlay.css'
 
 const handleKeyPress = (event) => {
   const element = document.activeElement.tagName

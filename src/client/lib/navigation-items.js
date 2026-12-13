@@ -57,6 +57,14 @@ function NavPanelNavItems (activePanel, query) {
         pathname: '/nav/route',
         query
       }
+    },
+    {
+      name: 'Nearby',
+      icon: 'system-orbits',
+      url: {
+        pathname: '/nav/nearby',
+        query
+      }
     }
   ]
   navigationItems.forEach(item => {

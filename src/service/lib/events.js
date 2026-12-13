@@ -33,6 +33,34 @@ eventHandlers.hostInfo = () => {
 eventHandlers.getLoadingStatus = () => getLoadingStatus()
 eventHandlers.syncMessage = (message) => broadcastEvent('syncMessage', message)
 
+const neighborhoodLookup = require('../edsm-neighborhood').createLookup()
+const NEIGHBORHOOD_RADII = [20, 40, 80]
+eventHandlers.getNearbySystems = async ({ radius, byJumpRange } = {}) => {
+  try {
+    const system = await eventHandlers.getSystem({})
+    const position = system?.position
+    if (!position) return { error: 'POSITION_UNKNOWN' }
+
+    let resolvedRadius = Number(radius)
+    let jumpRangeNote = null
+    if (byJumpRange) {
+      const shipStatus = await eventHandlers.getShipStatus({})
+      const maxJumpRange = shipStatus?.maxJumpRange
+      if (!maxJumpRange || maxJumpRange <= 0) return { error: 'JUMP_RANGE_UNKNOWN' }
+      const desired = maxJumpRange * 2
+      resolvedRadius = NEIGHBORHOOD_RADII.find(r => desired <= r) || NEIGHBORHOOD_RADII[NEIGHBORHOOD_RADII.length - 1]
+      jumpRangeNote = { maxJumpRange, desired, cappedTo: resolvedRadius }
+    }
+    if (!NEIGHBORHOOD_RADII.includes(resolvedRadius)) resolvedRadius = 20
+
+    const result = await neighborhoodLookup(position, resolvedRadius)
+    return { ...result, origin: system.name, jumpRangeNote }
+  } catch (e) {
+    console.error('ERROR_GET_NEARBY_SYSTEMS', e)
+    return { error: 'LOOKUP_FAILED' }
+  }
+}
+
 // TODO Define these in another file / merge with eventHandlers before porting
 // over existing event handlers from the internal build
 const ICARUS_EVENTS = {
