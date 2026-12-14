@@ -2,7 +2,7 @@
 // Best trades across every commodity in the local price book, ranked by the existing corridor ranking.
 const {rankTradeCorridors, pairOrder} = require('./trade-corridors')
 
-function bestTrades(store, {center, radiusLy, cargo, pad, maxAgeDays = 7, fill = 0, rank = 'gross', limit = 30, includeCarriers = false}) {
+function bestTrades(store, {center, radiusLy, cargo, pad, maxAgeDays = 7, fill = 0, rank = 'gross', limit = 30, includeCarriers = false, loopLimit = 10}) {
   rankTradeCorridors([], [], cargo, pad, rank, fill) // validates inputs, throws with status 400
   const offers = store.offersByCommodity({center, radiusLy, maxAgeDays, includeCarriers})
   const commodities = [...offers.keys()].sort()
@@ -21,7 +21,7 @@ function bestTrades(store, {center, radiusLy, cargo, pad, maxAgeDays = 7, fill =
     const key = [p.commodity, p.buyer.system, p.buyer.station].join('|').toLowerCase()
     return !seen.has(key) && seen.add(key)
   })
-  return {pairs: distinct.slice(0, limit), loops: bestLoops(pairs), commodities, candidatePairs, checkedAt: new Date().toISOString()}
+  return {pairs: distinct.slice(0, limit), loops: bestLoops(pairs, loopLimit), commodities, candidatePairs, checkedAt: new Date().toISOString()}
 }
 
 // Round trips: for each pair of stations, the best cargo out and the best cargo back, so the hold is never

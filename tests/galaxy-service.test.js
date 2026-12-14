@@ -109,3 +109,18 @@ test('a Spansh route starts from the journal system and ship range unless told o
     assert.deepEqual([asked[1].type, asked[1].from, asked[1].range, asked[1].radius], ['riches', 'Achenar', '30', '80'])
   } finally { await s.close(); svc.stop && svc.stop() }
 })
+
+test('the hauler plan names an affordable cargo ship and sizes loops to it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'galaxy-hauler-'))
+  const svc = createGalaxyService({dir, journeyReader: () => ({position: [0, 0, 0], system: 'Sol'}), walletReader: () => ({credits: 128589564}), startListener: fakeListener().start, backfillLookup: null})
+  const s = await serve(svc)
+  try {
+    const plan = await (await fetch(s.base + '/cockpit/hauler')).json()
+    assert.equal(plan.recommendation.pick.id, 'type9'); assert.equal(plan.ship.id, 'type9'); assert.equal(plan.ship.cargo, 790)
+    assert.equal(plan.cash, 128589564 - plan.ship.cost, 'trading cash is what is left after buying the ship')
+    assert.deepEqual(plan.loops, []); assert.equal(plan.where, 'here')
+    const t8 = await (await fetch(s.base + '/cockpit/hauler?ship=type8&where=bubble&owned=1')).json()
+    assert.equal(t8.ship.id, 'type8'); assert.equal(t8.where, 'bubble'); assert.equal(t8.cash, 128589564, 'a ship already owned costs nothing more')
+    assert.equal((await fetch(s.base + '/cockpit/hauler?ship=deathstar')).status, 400)
+  } finally { await s.close(); svc.stop() }
+})

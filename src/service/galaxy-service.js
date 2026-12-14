@@ -12,7 +12,7 @@ const AGE_OPTIONS = new Set([1, 3, 7, 30, 90])
 const clamp = (lo, hi, v) => Math.max(lo, Math.min(hi, v))
 const fail = (status, message) => Object.assign(new Error(message), {status})
 
-function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, routePlanner = require('./spansh-routes').createPlanner(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
+function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletReader = null, bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, routePlanner = require('./spansh-routes').createPlanner(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
   const store = openStore({dir})
   const live = createLiveFeed({})
   const listener = startListener({store, live, normalize, paused: store.getMeta('feed.paused') === true, log})
@@ -83,6 +83,25 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLook
     return {...result, center: c, maxAgeDays: days, notice: 'Reported prices, not guaranteed profit. Confirm prices, stock, demand, pads and legality in Elite.'}
   }
 
+  // A cargo ship the commander can afford and the loops that pay it best per hour, near the ship or in the Bubble.
+  async function hauler(q) {
+    const {recommend, fitFor, sizeLoops} = require('./hauler')
+    const wallet = walletReader ? walletReader() : null, credits = wallet && Number.isFinite(wallet.credits) ? wallet.credits : null
+    const recommendation = recommend({credits: credits ?? 0})
+    const wanted = q.get('ship'), ship = wanted ? fitFor(wanted) : recommendation.pick || fitFor('type6')
+    if (!ship) throw fail(400, 'Choose a known cargo ship')
+    const where = q.get('where') === 'bubble' ? 'bubble' : 'here', days = Number(q.get('days') || 3)
+    if (!AGE_OPTIONS.has(days)) throw fail(400, 'Choose a market age of 1, 3, 7, 30 or 90 days')
+    const c = where === 'bubble' ? [0, 0, 0] : center(q)
+    // Buying the ship comes out of the trading cash unless it is already in the hangar.
+    const cash = Math.max(0, (credits ?? 0) - (q.get('owned') === '1' ? 0 : ship.cost))
+    const result = await runTrades(dir, {center: c, radiusLy: where === 'bubble' ? 150 : clamp(10, 500, Number(q.get('radius')) || 250), cargo: Math.min(1000, ship.cargo), pad: ship.pad,
+      maxAgeDays: days, fill: 0, rank: 'gross', loopLimit: 200})
+    const loops = sizeLoops(result.loops, {cash, cargo: ship.cargo, jumpLy: ship.ladenJumpLy}).slice(0, 12)
+    return {credits, recommendation, ship, cash, where, center: c, maxAgeDays: days, loops, checkedAt: result.checkedAt,
+      notice: 'Reported prices, not guaranteed profit. Jump range and time are estimates for a fit with no engineering. Confirm prices, stock, demand and pads in Elite.'}
+  }
+
   const arrivalBrief = journeyReader ? createBrief({journeyReader, bodiesLookup, store}) : async () => { throw fail(503, 'Journal unavailable') }
 
   // The commander's lifetime travel record. Paths are sent as bare coordinates; the newest systems win when
@@ -106,6 +125,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLook
     '/cockpit/galaxy-live': q => live.since(Number(q.get('since')) || 0, 500),
     '/cockpit/galaxy-layers': layers,
     '/cockpit/galaxy-trades': trades,
+    '/cockpit/hauler': hauler,
     '/cockpit/arrival-brief': () => arrivalBrief(),
     '/cockpit/travel-history': travels,
     '/cockpit/spansh-route': spanshRoute,
