@@ -65,7 +65,7 @@ const nearestPortLookup = require('../nearest-port').createLookup()
 eventHandlers.getNearestPort = async ({ service = 'refuel', pad = 2 } = {}) => {
   try {
     const system = await eventHandlers.getSystem({})
-    if (!system?.name) return { error: 'POSITION_UNKNOWN' }
+    if (!system?.name || system.unknownSystem) return { error: 'POSITION_UNKNOWN' }
     const result = await nearestPortLookup({ system: system.name, service, pad })
     return { ...result, origin: system.name }
   } catch (e) {
