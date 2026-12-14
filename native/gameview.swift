@@ -26,7 +26,12 @@ if args.contains("--check") { print(CGPreflightScreenCaptureAccess() ? "allowed"
 if args.contains("--front") {
     guard CGPreflightScreenCaptureAccess(), let app = NSWorkspace.shared.frontmostApplication else { exit(0) }
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    let front = list.first { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }
+    // The list runs front to back. The game's full-screen window sits on a raised layer, so the layer is not
+    // checked; tiny windows (tooltips, toasts) are skipped.
+    let front = list.first {
+        let bounds = $0[kCGWindowBounds as String] as? [String: Any]
+        return ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ((bounds?["Width"] as? Double) ?? 0) >= 200 && ((bounds?["Height"] as? Double) ?? 0) >= 150
+    }
     if let front { print("\(app.localizedName ?? "") | \(front[kCGWindowName as String] as? String ?? "")") }
     exit(0)
 }
