@@ -33,7 +33,6 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 .dpad{display:grid;grid-template:repeat(3,58px)/repeat(3,1fr);gap:8px}
 .dpad .up{grid-area:1/2}.dpad .left{grid-area:2/1}.dpad .mid{grid-area:2/2}.dpad .right{grid-area:2/3}.dpad .down{grid-area:3/2}
 .unbound{margin:12px 2px;font-size:12px;font-weight:500;color:#d9a86a}
-@media (min-width:900px){.deck{grid-template-columns:1.1fr 1fr 1fr}.jump{grid-row:span 2}.steer{grid-row:span 2}}
 .coach{display:grid;grid-template-columns:auto 1fr minmax(180px,260px) auto;gap:14px;align-items:center;margin-top:10px;padding:12px;border:1px solid var(--amber-dim);border-left:6px solid #6b4a2a;background:#1a0c03cc}
 .coach[data-level=ok]{border-left-color:var(--green)}.coach[data-level=info]{border-left-color:var(--amber)}
 .coach[data-level=warn]{border-left-color:#ffd24d;background:#2b1f03cc}
@@ -66,24 +65,17 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 .pad.live #view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .pad.live #pad-dot{width:26px;height:26px;margin:-13px;background:transparent;border:2px solid var(--amber);box-shadow:0 0 10px var(--amber)}
 .pad.live .pad-hint{bottom:6px;text-shadow:0 0 6px #000,0 0 2px #000;color:#ffe2b0}
-@media (min-width:900px){body.viewing .deck{grid-template-columns:1fr 2fr 1fr}}
 .key.notnow{opacity:.45}.key.notnow::after{content:attr(data-note);font-size:10px}
 /* Phones stack the panes in flying order. Wide screens such as an iPad on its side get three columns, with the picture in the middle. */
 .col{display:contents}
 .jump{order:0}.steer{order:1}.throttle{order:2}.ship{order:3}.menu{order:4}.thrust{order:5}.target{order:6}.scan{order:7}
-@media (min-width:900px){.col{display:flex;flex-direction:column;gap:10px;min-width:0}.row.four .key{font-size:12px;padding:8px 4px}
-  body.viewing .pad.live{max-height:60vh}.menu .dpad{grid-template:repeat(3,50px)/repeat(3,1fr)}}
 .key.notnow::after{display:block}
-@media (min-width:900px){.deck{grid-template-columns:minmax(270px,1fr) minmax(0,1.2fr) minmax(270px,1fr)}
-  body.viewing .deck{grid-template-columns:minmax(270px,1fr) minmax(0,2fr) minmax(270px,1fr)}
-  .jump .row{grid-template-columns:repeat(2,1fr)}.key{min-width:0}}
 .thrust .dpad{grid-template:repeat(3,48px)/repeat(3,1fr)}
-@media (min-width:900px){.ship .row.four{grid-template-columns:repeat(2,1fr)}}
 
-/* ---- phone: one screen with no scrolling. Picture on top, the keys used on every jump always in reach, the rest in tabs. ---- */
+/* ---- every screen: one screen with no scrolling. Picture on top, the keys used on every jump always in reach, the rest in tabs. ---- */
 .viewslot,.quick,.tabs,.phone-only{display:none}
 .coach[data-advice=tank-full] ~ .quick .key.big,body[data-advice=tank-full] .key.big{box-shadow:0 0 0 2px var(--green),0 0 18px var(--green)}
-@media (max-width:899px),(max-height:520px){
+@media all{
   html,body{height:100dvh;overflow:hidden}
   body{display:grid;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
     grid-template:"bar" auto "view" auto "coach" auto "quick" auto "tab" minmax(0,1fr) "tabs" auto/minmax(0,1fr)}
@@ -137,4 +129,26 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
   .say p,.star,.gauge.wide{display:none}.coach{grid-template-columns:minmax(0,1fr) auto;padding:4px 8px}#voice{grid-column:2}
   .q-throttle .key{min-height:32px}.q-main .key,.q-main .key.big{min-height:44px}.key{min-height:40px}.tabs button{min-height:34px}
   .dpad{grid-template:repeat(3,40px)/repeat(3,1fr)}.thrust .dpad{grid-template:40px/repeat(4,1fr)}
+}
+/* Keys grow to use the room a tab has. The script measures the tab area and sets --k, the height of one key. */
+.deck .pane .key{min-height:0;height:var(--k,46px);overflow:hidden;line-height:1.15}
+.deck .dpad{grid-template:repeat(3,var(--k,46px))/repeat(3,1fr)}.deck .thrust .dpad{grid-template:var(--k,46px)/repeat(4,1fr)}
+.deck .menu{grid-template-columns:2fr 1fr}.deck .menu .row.four{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.deck .menu .dpad .key:not(.mid){font-size:20px}
+/* A tablet, a laptop or the Mac app: the picture fills the left, the controls sit in a column on the right, and everything is larger. */
+@media (min-width:900px) and (min-height:521px){
+  body{gap:10px 14px;padding:12px;grid-template:"bar bar" auto "coach coach" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.55fr) minmax(380px,1fr)}
+  .bar{font-size:15px;padding:8px 14px;gap:22px}.bar .read:nth-of-type(2),.bar .read:nth-of-type(3){display:grid}.read{flex:0 1 auto}.read strong{font-size:18px;max-width:none}.read span{font-size:11px}.arm{font-size:14px}
+  .armctl button{min-height:46px;font-size:14px;padding:8px 18px}
+  .viewslot{align-self:start}.pad{width:min(100%,62dvh);max-height:62dvh}.pad.live{width:100%}
+  #view-toggle{min-height:44px;font-size:13px;padding:6px 14px;top:10px;right:10px}.pad-hint{font-size:12px}.status{font-size:15px}
+  .coach{padding:10px 14px;gap:6px 18px;grid-template-columns:auto minmax(0,1fr) minmax(260px,340px) auto}
+  #c-disc{width:50px;height:50px}.say strong{font-size:23px}.coach[data-level=danger] .say strong{font-size:26px}.say p{font-size:15px;-webkit-line-clamp:2}.chips span{font-size:12px;padding:2px 8px}
+  .tank{grid-column:auto;grid-template-columns:1fr}.gauge{font-size:11px;grid-template-columns:44px 1fr auto}.gauge b{font-size:13px}.meter{height:12px}.gauge.wide{display:grid;grid-template-columns:44px 1fr}
+  #voice{grid-column:auto;grid-row:auto;min-height:46px;font-size:13px;padding:6px 14px;align-self:center}
+  .quick,.q-throttle,.q-main,.row,.dpad{gap:10px}
+  .q-throttle .key{min-height:62px;font-size:19px}.q-main .key{min-height:96px;font-size:17px}.q-main .key.big{min-height:96px;font-size:36px}
+  .key{font-size:16px;min-height:72px;padding:6px}.key.notnow::after{font-size:11px}
+  .deck .pane{gap:10px;margin-bottom:10px}
+  .dpad .mid{font-size:15px}.deck .menu .dpad .key:not(.mid){font-size:26px}
+  .tabs{gap:8px}.tabs button{min-height:58px;font-size:16px}
 }

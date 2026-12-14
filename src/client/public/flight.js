@@ -10,13 +10,18 @@
     // A refusal stays up for a few seconds, then gets out of the way of the picture.
     clearTimeout(sayTimer); if (bad) sayTimer = setTimeout(() => { el('status').dataset.kind = '' }, 4500)
   }
-  // A phone-sized screen gets its own layout: the picture moves to the top and the panes become tabs.
-  const small = matchMedia('(max-width:899px),(max-height:520px)')
-  const steerPane = el('steer'), steerHome = steerPane.parentElement
-  function arrange() { if (small.matches) el('viewslot').append(steerPane); else steerHome.prepend(steerPane) }
-  small.addEventListener('change', arrange); arrange()
+  // Every screen gets one layout with no scrolling: the picture, the keys used on every jump, and the rest in tabs.
+  el('viewslot').append(el('steer'))
+  // One key's height is whatever lets the open tab fill its area without scrolling, within a comfortable range.
+  const deckEl = document.querySelector('.deck'), wide = matchMedia('(min-width:900px) and (min-height:521px)')
+  function sizeKeys() {
+    const rows = {fly: 2, jump: 3, menus: 4, ship: 3, target: 2}[document.body.dataset.tab] || 3, gap = wide.matches ? 10 : 6
+    const fit = Math.floor((deckEl.clientHeight - rows * gap - 12) / rows)
+    deckEl.style.setProperty('--k', Math.max(wide.matches ? 48 : 34, Math.min(wide.matches ? 116 : 92, fit)) + 'px')
+  }
+  new ResizeObserver(sizeKeys).observe(deckEl)
   function showTab(name) {
-    document.body.dataset.tab = name; localStorage.setItem('deck.tab', name)
+    document.body.dataset.tab = name; localStorage.setItem('deck.tab', name); sizeKeys()
     for (const b of el('tabs').children) b.setAttribute('aria-current', String(b.dataset.tab === name))
   }
   for (const b of el('tabs').children) b.addEventListener('click', () => showTab(b.dataset.tab))
@@ -233,6 +238,16 @@
   let lock = null
   async function stayAwake() { try { if (!lock && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null }) } } catch {} }
   addEventListener('pointerdown', stayAwake, {once: true}); document.addEventListener('visibilitychange', stayAwake)
+
+  // A phone keeps this page open for days. When a newer build is served, load it, but never while a key is held.
+  let build = null
+  async function checkBuild() {
+    try {
+      const tags = await Promise.all(['flight.html', 'flight.js', 'flight.css'].map(async f => (await fetch(f, {method: 'HEAD', cache: 'no-store'})).headers.get('etag')))
+      const now = tags.join('|'); if (build && now !== build && !tags.includes(null) && !document.querySelector('.held')) location.reload(); if (!tags.includes(null)) build = now
+    } catch {}
+  }
+  checkBuild(); setInterval(checkBuild, 60000)
 
   refresh(); readouts(); instruments(); setInterval(refresh, 5000); setInterval(readouts, 5000); setInterval(instruments, 700)
 })()
