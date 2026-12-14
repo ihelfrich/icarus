@@ -24,3 +24,19 @@ body>.status[data-kind=bad],.view>.status[data-kind=bad]{border-color:var(--red)
 @media(max-width:640px){.cand{grid-template-columns:1fr}.views button{min-height:48px}.leg{grid-template-columns:1fr}.leg i{margin-top:4px}}
 @media(min-width:641px){.loop{grid-template-columns:185px 1fr}}.rate strong{white-space:nowrap}@media(max-width:640px){.rate strong{white-space:normal}}
 @media(max-width:640px){.wallet strong{font-size:17px;overflow-wrap:normal}h1{font-size:20px}}
+/* The guide card: one next step, large enough to read from the pilot's seat. */
+.guide{border:1px solid var(--amber-dim);border-left:8px solid var(--amber);background:linear-gradient(160deg,#2a1405,#140a03);padding:18px 20px;margin:10px 0 16px}
+.guide[data-level=idle]{border-left-color:#6b4a2a}
+.guide[data-level=go]{border-color:var(--green);border-left-color:var(--green);box-shadow:0 0 28px #7dffb033;background:linear-gradient(160deg,#0f2a1a,#0a140d)}
+.guide[data-level=warn]{border-color:var(--red);border-left-color:var(--red);background:linear-gradient(160deg,#2a0d0a,#140605)}
+.g-eyebrow{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.22em;opacity:.8}
+.guide[data-level=go] .g-eyebrow{color:var(--green);opacity:1;font-weight:700}.guide[data-level=warn] .g-eyebrow{color:var(--red);opacity:1;font-weight:700}
+.g-title{display:block;font-size:30px;line-height:1.15;color:var(--pale);user-select:text;-webkit-user-select:text}
+.g-text{margin:8px 0 14px;font-size:17px;line-height:1.4;color:#ffd9a0;max-width:64ch}
+.g-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.g-actions .copy{margin:0}.g-copy-slot:empty{display:none}
+.copy.big{min-height:56px;padding:0 26px;font-size:18px;font-weight:700;background:var(--amber);color:var(--ink);border-color:var(--amber)}
+.g-voice{min-height:56px}.g-voice[aria-pressed=true]{border-color:var(--amber);color:var(--pale)}
+.guide h3{margin:16px 0 6px}
+.g-items{list-style:none;margin:0;padding:0;display:grid;gap:6px}.g-items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;border-top:1px dashed #6b3a10;padding-top:6px}.g-items b{color:var(--pale);font-size:16px}.g-items span{font-size:13px}.g-items .copy{margin-left:auto}
+.g-notes{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px;font-size:14px}.g-notes li{border-left:3px solid #6b3a10;padding-left:10px;color:#ffd9a0}
+@media(max-width:640px){.g-title{font-size:23px}.guide{padding:14px}}

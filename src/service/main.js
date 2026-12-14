@@ -251,7 +251,7 @@ if (DEVELOPMENT) {
     res.end()
   }
   let galaxy = null
-  try { galaxy = require('./galaxy-service').createGalaxyService({colonyReader: require('./colony').createColonyReader(LOG_DIR), walletReader: () => { try { return {credits: JSON.parse(fs.readFileSync(path.join(LOG_DIR, 'Status.json'), 'utf8')).Balance} } catch { return null } }, journeyReader, bodiesLookup: edsmBodiesLookup, travelReader: require('./travel-history').createTravelReader(LOG_DIR), log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
+  try { galaxy = require('./galaxy-service').createGalaxyService({tradeReader: require('./trade-guide').createTradeReader(LOG_DIR), colonyReader: require('./colony').createColonyReader(LOG_DIR), walletReader: () => { try { return {credits: JSON.parse(fs.readFileSync(path.join(LOG_DIR, 'Status.json'), 'utf8')).Balance} } catch { return null } }, journeyReader, bodiesLookup: edsmBodiesLookup, travelReader: require('./travel-history').createTravelReader(LOG_DIR), log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
   const exobioHandler = require('./exobio').createExobioHandler({journeyReader})
   const firstDiscoveryHandler = require('./first-discovery').createFirstDiscoveryHandler({journeyReader})
   const discoveryLogHandler = (d => d.createDiscoveryLogHandler({read: d.createDiscoveryLog(LOG_DIR)}))(require('./discovery-log'))

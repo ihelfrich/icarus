@@ -61,5 +61,27 @@ window.Desk = (() => {
     }
     check(); setInterval(check, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) check() })
   }
-  return {copyButton, cap, views, show: (...a) => show(...a), selfRefresh}
+  // A guide card: one next step from the service, redrawn only when it changes, spoken when voice is on.
+  function guide({url, box, voiceKey = 'desk-voice', heads = {}}) {
+    const q = sel => box.querySelector(sel), make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+    let key = '', voice = false; try { voice = localStorage.getItem(voiceKey) === 'on' } catch {}
+    const speak = text => { if (!voice || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u) }
+    const vb = q('.g-voice'), showVoice = () => { vb.textContent = voice ? 'Voice on' : 'Voice off'; vb.setAttribute('aria-pressed', String(voice)) }
+    vb.addEventListener('click', () => { voice = !voice; try { localStorage.setItem(voiceKey, voice ? 'on' : 'off') } catch {}; showVoice(); if (voice) speak('Voice on.'); else if ('speechSynthesis' in window) speechSynthesis.cancel() })
+    showVoice()
+    function draw(g) {
+      const s = g.step, now = JSON.stringify(s); if (now === key) return; key = now
+      box.dataset.level = s.level
+      q('.g-eyebrow').textContent = s.kind === 'wait' ? 'Guide' : heads[s.kind] || 'Do this next'
+      q('.g-title').textContent = s.title; q('.g-text').textContent = s.text
+      const slot = q('.g-copy-slot'); slot.replaceChildren(); if (s.copy) { const b = copyButton(s.copy, 'Copy system'); b.classList.add('big'); slot.append(b) }
+      q('.g-items').replaceChildren(...s.items.map(i => { const li = make('li'); li.append(make('b', '', i.name), make('span', '', i.detail)); if (i.copy) li.append(copyButton(i.copy, 'Copy system')); return li }))
+      q('.g-items-head').hidden = !s.items.length
+      q('.g-notes').replaceChildren(...s.notes.map(n => make('li', n.kind, n.text)))
+      if (s.kind !== 'wait') speak(s.title + '.')
+    }
+    async function poll() { try { const r = await fetch(url, {cache: 'no-store'}); if (r.ok) draw(await r.json()) } catch {} }
+    poll(); setInterval(() => { if (!document.hidden) poll() }, 3000)
+  }
+  return {copyButton, cap, views, show: (...a) => show(...a), selfRefresh, guide}
 })()

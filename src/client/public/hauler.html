@@ -16,11 +16,26 @@
 </header>
 <nav class="desk"><a href="/hauler.html" aria-current="page">Hauler</a><a href="/colony.html">Colony</a><a href="/exobio.html">Exobiology</a><a href="/discovery.html">First discovery</a></nav>
 <nav class="views" aria-label="Sections of this page">
-  <button type="button" data-view="loops" aria-pressed="true">Best loops</button>
+  <button type="button" data-view="now" aria-pressed="true">Right now</button>
+  <button type="button" data-view="loops" aria-pressed="false">Best loops</button>
   <button type="button" data-view="ship" aria-pressed="false">Choose ship</button>
 </nav>
 <p class="status" id="status" role="status" aria-live="polite">Reading your wallet and the price book…</p>
-<section class="view" data-view-panel="loops" aria-labelledby="h-loops">
+<section class="view" data-view-panel="now" aria-labelledby="h-now">
+  <h2 id="h-now">Right now</h2>
+  <p class="lede" id="now-ship">Reading your ship…</p>
+  <div class="guide" id="guide" data-level="idle" aria-live="polite">
+    <p class="g-eyebrow">Guide</p>
+    <strong class="g-title">Reading your journal…</strong>
+    <p class="g-text"></p>
+    <div class="g-actions"><span class="g-copy-slot"></span><button type="button" class="copy g-voice" aria-pressed="false">Voice off</button></div>
+    <h3 class="g-items-head" hidden>Or try</h3>
+    <ol class="g-items"></ol>
+    <ul class="g-notes"></ul>
+  </div>
+  <details class="how"><summary>How this works</summary><p class="notice">The guide reads the game's journal, your cargo and the last market you opened, and compares them with prices players have reported within 120 light years in the last week. It follows the ship you are flying, while Best loops plans for the cargo ship you choose. It only advises: it never flies, docks or buys for you.</p></details>
+</section>
+<section class="view" data-view-panel="loops" aria-labelledby="h-loops" hidden>
   <h2 id="h-loops">Best loops</h2>
   <div class="flying"><p class="lede" id="cash"></p><button type="button" class="copy wide" id="change-ship">Change ship</button></div>
   <div class="controls">

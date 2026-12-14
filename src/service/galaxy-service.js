@@ -12,7 +12,7 @@ const AGE_OPTIONS = new Set([1, 3, 7, 30, 90])
 const clamp = (lo, hi, v) => Math.max(lo, Math.min(hi, v))
 const fail = (status, message) => Object.assign(new Error(message), {status})
 
-function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletReader = null, colonyReader = null, candidateFinder = require('./colony').createCandidateFinder(), bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, routePlanner = require('./spansh-routes').createPlanner(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
+function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletReader = null, tradeReader = null, colonyReader = null, candidateFinder = require('./colony').createCandidateFinder(), bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, routePlanner = require('./spansh-routes').createPlanner(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
   const store = openStore({dir})
   const live = createLiveFeed({})
   const listener = startListener({store, live, normalize, paused: store.getMeta('feed.paused') === true, log})
@@ -84,6 +84,9 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletRead
   }
 
   // A cargo ship the commander can afford and the loops that pay it best per hour, near the ship or in the Bubble.
+  // One next step in a haul, from the journal and the price book around the commander.
+  const tradeGuide = tradeReader ? require('./trade-guide').createTradeGuide({read: tradeReader, store, journeyReader, walletReader}) : null
+
   async function hauler(q) {
     const {recommend, fitFor, sizeLoops} = require('./hauler')
     const wallet = walletReader ? walletReader() : null, credits = wallet && Number.isFinite(wallet.credits) ? wallet.credits : null
@@ -143,6 +146,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletRead
     '/cockpit/galaxy-layers': layers,
     '/cockpit/galaxy-trades': trades,
     '/cockpit/hauler': hauler,
+    '/cockpit/trade-guide': async () => { if (!tradeGuide) throw fail(503, 'Journal unavailable'); return tradeGuide() },
     '/cockpit/colony': colony,
     '/cockpit/arrival-brief': () => arrivalBrief(),
     '/cockpit/travel-history': travels,

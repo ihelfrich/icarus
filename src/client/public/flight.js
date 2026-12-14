@@ -242,10 +242,14 @@
   // The discovery guide: the one best next step from the journal and the unseen census. It only advises.
   let guideKey = '', guideSystem = null
   async function guide() {
-    let g; try { const r = await fetch(`${base}/guide`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); if (!r.ok) return; g = await r.json() } catch { return }
-    const s = g.step, key = JSON.stringify([g.system, s.kind, s.title, s.level, s.copy]); if (key === guideKey) return; guideKey = key
+    const get = async name => { try { const r = await fetch(`${base}/${name}`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); return r.ok ? await r.json() : null } catch { return null } }
+    const [found, trade] = await Promise.all([get('guide'), get('trade-guide')])
+    // A docking or a haul under way outranks exploring advice.
+    const trading = !!(trade && trade.step && trade.step.active), g = trading ? trade : found; if (!g) return
+    const s = g.step, key = JSON.stringify([trading, g.system, s.kind, s.title, s.level, s.copy]); if (key === guideKey) return; guideKey = key
     el('guide').dataset.level = s.level
-    el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system · do this next' : s.kind === 'wait' ? 'Guide' : `Do this next${g.unseen != null ? ` · ${g.unseen} unseen systems nearby` : ''}`
+    if (trading) el('g-eyebrow').textContent = s.kind === 'land' ? 'Cleared to dock' : s.kind === 'denied' ? 'Docking' : 'Trade · do this next'
+    else el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system · do this next' : s.kind === 'wait' ? 'Guide' : `Do this next${g.unseen != null ? ` · ${g.unseen} unseen systems nearby` : ''}`
     el('g-title').textContent = s.title; el('g-title').title = s.text
     const b = el('g-copy'); b.hidden = !s.copy; b.dataset.name = s.copy || ''; b.textContent = local ? 'Copy name' : 'Copy to Mac'
     const arrived = g.system !== guideSystem; guideSystem = g.system

@@ -155,7 +155,8 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 /* The discovery guide: one line that says what to do next, with the name one tap from the Mac clipboard. */
 .guide{grid-area:guide;display:flex;align-items:center;gap:10px;min-width:0;padding:6px 10px;border:1px solid var(--amber-dim);border-left:4px solid var(--amber);background:#1a0c03cc}
 .guide[data-level=idle]{border-left-color:#6b4a2a}
-.guide[data-level=untouched]{border-color:var(--green);border-left-color:var(--green);background:#0f2a1acc;box-shadow:0 0 18px #7dffb044}
+.guide[data-level=untouched],.guide[data-level=go]{border-color:var(--green);border-left-color:var(--green);background:#0f2a1acc;box-shadow:0 0 18px #7dffb044}
+.guide[data-level=warn]{border-color:var(--red);border-left-color:var(--red);background:#2a0d0acc}.guide[data-level=go] #g-eyebrow{color:var(--green);opacity:1}.guide[data-level=warn] #g-eyebrow{color:var(--red);opacity:1}
 .g-say{flex:1;min-width:0;display:grid}
 #g-eyebrow{font-size:9px;text-transform:uppercase;letter-spacing:.18em;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.guide[data-level=untouched] #g-eyebrow{color:var(--green);opacity:1}
 #g-title{font-size:15px;color:#ffe2b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}

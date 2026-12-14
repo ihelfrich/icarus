@@ -64,6 +64,12 @@
   for (const b of document.querySelectorAll('[data-days]')) b.addEventListener('click', () => { state.days = Number(b.dataset.days); for (const x of document.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); load() })
   el('owned').addEventListener('change', e => { state.owned = e.target.checked; load() })
   el('change-ship').addEventListener('click', () => Desk.show('ship'))
-  Desk.views('loops'); Desk.cap(el('loops'), 6); Desk.selfRefresh(['/hauler.html', '/hauler.js', '/desk.js', '/desk.css'])
+  // The first visit after this view was added opens on it, so it is not missed behind a remembered choice.
+  try { if (!localStorage.getItem('hauler-now-seen')) { localStorage.setItem('hauler-now-seen', '1'); localStorage.removeItem('desk-view' + location.pathname) } } catch {}
+  Desk.guide({url: `${base}/trade-guide`, box: el('guide'), voiceKey: 'hauler-voice',
+    heads: {land: 'Cleared to dock', denied: 'Docking', request: 'At the station', sell: 'Docked. Do this next', buy: 'Docked. Do this next', carry: 'Docked. Do this next', leave: 'Docked', 'open-market': 'Docked. Do this next'}})
+  async function nowShip() { try { const r = await fetch(`${base}/trade-guide`, {cache: 'no-store'}); if (!r.ok) return; const g = await r.json(); el('now-ship').textContent = g.ship == null ? 'No ship on record yet.' : `Flying a ship with ${g.cargoCapacity} t of cargo space${g.docked ? `, docked at ${g.docked.station}` : `, in ${g.system}`}${g.cargo.length ? `, carrying ${g.cargo.map(c => `${c.count} t of ${c.label}`).join(', ')}` : ', hold empty'}.` } catch {} }
+  nowShip(); setInterval(() => { if (!document.hidden) nowShip() }, 6000)
+  Desk.views('now'); Desk.cap(el('loops'), 6); Desk.selfRefresh(['/hauler.html', '/hauler.js', '/desk.js', '/desk.css'])
   load()
 })()
