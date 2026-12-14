@@ -10,60 +10,56 @@
 </head>
 <body>
 <header>
-  <div><p class="eyebrow">Cartography</p><h1>First discovery finder</h1></div>
-  <div class="wallet"><span>Searching from</span><strong id="from">…</strong></div>
+  <div><p class="eyebrow">Cartography</p><h1>First discovery</h1></div>
+  <div class="wallet"><span>You are in</span><strong id="from">…</strong></div>
 </header>
 <nav class="desk"><a href="/hauler.html">Hauler</a><a href="/colony.html">Colony</a><a href="/exobio.html">Exobiology</a><a href="/discovery.html" aria-current="page">First discovery</a></nav>
-<p class="status" id="status" role="status" aria-live="polite">Looking for systems nobody has scanned. This takes about 20 seconds…</p>
-<section aria-labelledby="h-how">
-  <h2 id="h-how">How your name gets on a world</h2>
-  <ul class="rules">
-    <li>Scan a body nobody has scanned and its map entry reads "first discovered by" with your name, for good. Map it with probes for "first mapped", and step onto it for "first footfall".</li>
-    <li>The tags only register when you sell the data at a station. If the ship is destroyed first, the data is gone.</li>
-    <li>You cannot rename a planet. The tag is the permanent mark.</li>
-  </ul>
-</section>
-<section aria-labelledby="h-mine">
-  <h2 id="h-mine">Your record</h2>
-  <div class="tally" id="tally"></div>
-  <p class="lede" id="mine-summary"></p>
-  <ol class="loops" id="mine"></ol>
-  <h3>Open on worlds you have scanned</h3>
-  <p class="lede" id="openings-summary"></p>
-  <ol class="loops" id="openings"></ol>
-</section>
-<section aria-labelledby="h-live">
+<nav class="views" aria-label="Sections of this page">
+  <button type="button" data-view="now" aria-pressed="true">Right now</button>
+  <button type="button" data-view="unseen" aria-pressed="false">Unseen systems</button>
+  <button type="button" data-view="frontier" aria-pressed="false">Best odds</button>
+  <button type="button" data-view="stars" aria-pressed="false">Rare stars</button>
+  <button type="button" data-view="unscanned" aria-pressed="false">Unscanned planets</button>
+  <button type="button" data-view="record" aria-pressed="false">My record</button>
+  <button type="button" data-view="raxxla" aria-pressed="false">Raxxla</button>
+</nav>
+
+<section class="view" data-view-panel="now" aria-labelledby="h-live">
   <h2 id="h-live">Right now</h2>
   <p class="status" id="live-status" role="status" aria-live="polite">Reading your journal…</p>
   <div class="tally" id="live-tally"></div>
   <ol class="loops" id="live-bodies"></ol>
-  <p class="notice" id="live-notice">Read from the game's own journal as you fly. Values are estimates from the community's scan formula, and species are predicted from each world's atmosphere, gravity and temperature.</p>
+  <h3>Best unseen systems to try next</h3>
+  <p class="lede" id="now-next-note">Finding the unseen systems around you…</p>
+  <ol class="loops" id="now-next"></ol>
+  <details class="how"><summary>How this works</summary><p id="live-notice">Read from the game's own journal as you fly. Values are estimates from the community's scan formula, and species are predicted from each world's atmosphere, gravity and temperature.</p></details>
 </section>
-<section aria-labelledby="h-gaps">
+
+<section class="view" data-view-panel="unseen" aria-labelledby="h-gaps" hidden>
   <h2 id="h-gaps">Systems no database has seen</h2>
-  <p class="lede">The game numbers the systems in each cube of space from 0. When a cube's highest known system is number 91, numbers 0 to 90 exist too. The names below are missing from both public databases, so no commander running a companion tool has ever entered them. Where a cube carries two names, each missing system has one of the two, so try both in the galaxy map.</p>
   <div class="controls">
-    <div class="seg" role="group" aria-label="Which cubes to survey"><button type="button" data-scope="census" aria-pressed="true">Everything within 100 ly</button><button type="button" data-scope="sunlike" aria-pressed="false">Sun-like stars</button><button type="button" data-scope="massive" aria-pressed="false">Massive and exotic</button></div>
+    <div class="seg wrap" role="group" aria-label="Which systems to list"><button type="button" data-scope="census" aria-pressed="true">Everything within 100 ly</button><button type="button" data-scope="sunlike" aria-pressed="false">Sun-like stars</button><button type="button" data-scope="massive" aria-pressed="false">Massive and exotic</button></div>
+    <label class="check" id="odds-first-wrap"><input type="checkbox" id="odds-first"> Best odds first</label>
   </div>
-  <label class="check" id="odds-first-wrap"><input type="checkbox" id="odds-first"> Best odds first</label>
-  <p class="status" id="gap-status" role="status" aria-live="polite">Surveying the cubes around you. This takes up to a minute…</p>
+  <p class="status" id="gap-status" role="status" aria-live="polite">Surveying the space around you…</p>
   <ol class="loops" id="gaps"></ol>
   <div id="longshot-block" hidden>
     <h3>Long shots</h3>
-    <p class="lede">The next number after the highest one known in each cube. If the galaxy map finds the name, the system is real and unrecorded. If it finds nothing, the cube is fully counted.</p>
+    <p class="lede">The next number after the highest one known in each cube. If the galaxy map finds the name, the system is real and unrecorded.</p>
     <ol class="loops" id="longshots"></ol>
   </div>
-  <p class="notice" id="gap-notice"></p>
+  <details class="how"><summary>How this works</summary><p>The game numbers the systems in each cube of space from 0. When a cube's highest known system is number 91, numbers 0 to 90 exist too. The names here are missing from both public databases. Where a cube carries two names, each missing system has one of the two, so try both in the galaxy map.</p><p id="gap-notice"></p></details>
 </section>
-<section aria-labelledby="h-frontier">
+
+<section class="view" data-view-panel="frontier" aria-labelledby="h-frontier" hidden>
   <h2 id="h-frontier">Where the odds are best</h2>
-  <p class="lede">A system missing from the databases is only likely to be untouched where little around it is on record. This samples space 500, 1,000 and 2,000 light years from you in ten directions and ranks them. Fly to the target, then run the census there.</p>
-  <button type="button" class="copy" id="frontier-go">Map the frontier</button>
-  <p class="status" id="frontier-status" role="status" aria-live="polite">Takes about 15 seconds.</p>
+  <p class="status" id="frontier-status" role="status" aria-live="polite">Sampling thirty places around you. About 15 seconds…</p>
   <ol class="loops" id="frontier"></ol>
-  <p class="notice" id="frontier-notice"></p>
+  <button type="button" class="copy wide" id="frontier-go">Sample again</button>
+  <details class="how"><summary>How this works</summary><p>A system missing from the databases is only likely to be untouched where little around it is on record. This samples space 500, 1,000 and 2,000 light years from you in ten directions and ranks them. Fly to the target, then open Unseen systems there.</p><p id="frontier-notice"></p></details>
 </section>
-<section aria-labelledby="h-stars">
+
+<section class="view" data-view-panel="stars" aria-labelledby="h-stars" hidden>
   <h2 id="h-stars">Rare stars near you</h2>
   <div class="controls">
     <div class="seg wrap" role="group" aria-label="Star type" id="star-types"></div>
@@ -72,11 +68,13 @@
   <p class="status" id="star-status" role="status" aria-live="polite">Pick a star type.</p>
   <ol class="loops" id="stars"></ol>
 </section>
-<section aria-labelledby="h-near">
-  <h2 id="h-near">Targets near you</h2>
+
+<section class="view" data-view-panel="unscanned" aria-labelledby="h-near" hidden>
+  <h2 id="h-near">Known systems with unscanned planets</h2>
   <div class="controls">
     <div class="seg" role="group" aria-label="Search radius"><button type="button" data-radius="30" aria-pressed="false">30 ly</button><button type="button" data-radius="60" aria-pressed="true">60 ly</button><button type="button" data-radius="100" aria-pressed="false">100 ly</button></div>
   </div>
+  <p class="status" id="status" role="status" aria-live="polite">Looking for systems nobody has scanned. About 20 seconds…</p>
   <p class="lede" id="summary"></p>
   <h3>Planets counted and never scanned</h3>
   <p class="lede" id="partial-summary"></p>
@@ -84,20 +82,36 @@
   <h3>Never surveyed</h3>
   <p class="lede" id="open-summary"></p>
   <ol class="loops" id="open"></ol>
-</section>
-<section aria-labelledby="h-far">
-  <h2 id="h-far">Where the least is scanned</h2>
+  <h3 id="h-far">Where the least is scanned</h3>
   <p class="lede" id="far-summary"></p>
   <ol class="loops" id="regions"></ol>
-  <p class="notice" id="notice"></p>
+  <details class="how"><summary>How this works</summary><p id="notice"></p></details>
 </section>
-<section aria-labelledby="h-raxxla">
+
+<section class="view" data-view-panel="record" aria-labelledby="h-mine" hidden>
+  <h2 id="h-mine">Your record</h2>
+  <div class="tally" id="tally"></div>
+  <p class="lede" id="mine-summary"></p>
+  <ol class="loops" id="mine"></ol>
+  <h3>Open on worlds you have scanned</h3>
+  <p class="lede" id="openings-summary"></p>
+  <ol class="loops" id="openings"></ol>
+  <details class="how"><summary id="h-how">How your name gets on a world</summary>
+    <ul class="rules">
+      <li>Scan a body nobody has scanned and its map entry reads "first discovered by" with your name, for good. Map it with probes for "first mapped", and step onto it for "first footfall".</li>
+      <li>The tags only register when you sell the data at a station. If the ship is destroyed first, the data is gone.</li>
+      <li>You cannot rename a planet. The tag is the permanent mark.</li>
+    </ul>
+  </details>
+</section>
+
+<section class="view" data-view-panel="raxxla" aria-labelledby="h-raxxla" hidden>
   <h2 id="h-raxxla">Raxxla</h2>
   <ul class="rules">
     <li>Frontier has said Raxxla is in the game. In more than ten years, nobody has publicly found it, and no public database holds its location.</li>
     <li>The in-game Codex gives the only official clues, in the Dark Wheel toast. Read it in your Codex under Knowledge Base.</li>
     <li>This cockpit will not read the game's files or memory to look for it. That breaks Frontier's rules, and searchers who tried report nothing useful there.</li>
-    <li>What it can do is point you at places with no public explanation: permit-locked systems nobody lives in, listed below, and the unseen systems and rare stars above.</li>
+    <li>What it can do is point you at places with no public explanation: permit-locked systems nobody lives in, listed below, and the unseen systems and rare stars in the other sections.</li>
   </ul>
   <h3>Locked systems nearest you</h3>
   <p class="status" id="locked-status" role="status" aria-live="polite">Looking for permit-locked systems…</p>

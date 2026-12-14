@@ -110,6 +110,8 @@
       box(String(s.carrying.firsts), 'first discoveries not yet sold'),
       box(`${s.record.untouched} of ${s.record.tested}`, 'predicted systems that were untouched'),
       box(s.next ? s.next.name : 'None', s.next ? `next target, ${s.next.starClass || '?'} star${s.next.jumpsLeft ? `, ${jumps(s.next.jumpsLeft)}` : ''}` : 'next target'))
+    if (s.next) el('live-tally').lastElementChild.append(copyButton(s.next.name))
+    el('from').textContent = s.system
     const todo = s.bodies.filter(b => b.worthMapping || b.bio || b.footfallOpen || !b.isStar)
     el('live-bodies').replaceChildren(...(todo.length ? todo : s.bodies).slice(0, 40).map(b => {
       const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), head = make('div'), tags = make('div', 'tags')
@@ -164,6 +166,13 @@
       tags.append(make('span', '', l.stars), reachTag(l)); body.append(nameButtons(l.names), tags); li.append(rate, body); return li
     }))
     el('longshot-block').hidden = false
+    const pick = out.run.slice().sort((a, b) => (b.reach === 'certain') - (a.reach === 'certain') || b.odds - a.odds).slice(0, 3)
+    el('now-next-note').textContent = pick.length ? `The three with the best chance of being untouched, one-jump systems first. All ${out.unseen} are under Unseen systems.` : 'No unseen systems found within 100 ly.'
+    el('now-next').replaceChildren(...pick.map(s => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', `${s.odds}%`), make('span', '', 'chance untouched'))
+      tags.append(make('span', '', s.stars), reachTag(s)); body.append(nameButtons(s.names), tags); li.append(rate, body); return li
+    }))
     el('gap-notice').textContent = out.notice
   }
   async function gaps() {
@@ -229,6 +238,46 @@
     frontierBusy = false
   }
   el('frontier-go').addEventListener('click', frontier)
+
+  // Long lists show twenty rows and grow on request, so nothing below them is pushed out of reach.
+  const CAP = 20
+  function capList(ol) {
+    ol.querySelector(':scope > .more-row')?.remove()
+    const rows = [...ol.children]; let shown = CAP
+    if (rows.length <= CAP) { rows.forEach(r => { r.hidden = false }); return }
+    const more = make('li', 'more-row'), b = make('button', '', ''); b.type = 'button'; more.append(b)
+    const apply = () => { rows.forEach((r, i) => { r.hidden = i >= shown }); const left = rows.length - shown; if (left > 0) b.textContent = `Show ${Math.min(CAP, left)} more (${left} left)`; else more.remove() }
+    b.addEventListener('click', () => { shown += CAP; watch(ol, false); apply(); watch(ol, true) })
+    ol.append(more); apply()
+  }
+  const watchers = new Map()
+  function watch(ol, on) { const w = watchers.get(ol); if (on) w.observe(ol, {childList: true}); else w.disconnect() }
+  for (const ol of document.querySelectorAll('ol.loops')) { watchers.set(ol, new MutationObserver(() => { watch(ol, false); capList(ol); watch(ol, true) })); watch(ol, true) }
+
+  // One section on screen at a time, chosen from the bar that stays at the top.
+  const panels = [...document.querySelectorAll('[data-view-panel]')], tabs = [...document.querySelectorAll('.views button')]
+  let frontierRan = false
+  function show(name, scroll = true) {
+    if (!panels.some(v => v.dataset.viewPanel === name)) name = 'now'
+    for (const v of panels) v.hidden = v.dataset.viewPanel !== name
+    for (const t of tabs) { const on = t.dataset.view === name; t.setAttribute('aria-pressed', String(on)); if (on) t.scrollIntoView({block: 'nearest', inline: 'center'}) }
+    try { localStorage.setItem('discovery-view', name) } catch {}
+    if (name === 'frontier' && !frontierRan) { frontierRan = true; frontier() }
+    if (scroll) window.scrollTo(0, 0)
+  }
+  for (const t of tabs) t.addEventListener('click', () => show(t.dataset.view))
+  let stored = null; try { stored = localStorage.getItem('discovery-view') } catch {}
+  show(stored || 'now', false)
+
+  // The app keeps this page open for days. When a newer build is served, load it, so an update is never invisible.
+  let build = null
+  async function checkBuild() {
+    try {
+      const tags = await Promise.all(['/discovery.html', '/discovery.js', '/discovery.css'].map(async f => (await fetch(f, {method: 'HEAD', cache: 'no-store'})).headers.get('etag')))
+      const now = tags.join('|'); if (build && now !== build) location.reload(); build = now
+    } catch {}
+  }
+  checkBuild(); setInterval(checkBuild, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild() })
   for (const b of document.querySelectorAll('[data-scope]')) b.addEventListener('click', () => { scope = b.dataset.scope; for (const x of document.querySelectorAll('[data-scope]')) x.setAttribute('aria-pressed', String(x === b)); gaps() })
 
   // Rare stars: nearest of the chosen type, with how much of each system is still unscanned.
