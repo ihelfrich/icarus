@@ -163,4 +163,4 @@ function createBoxelSurveyHandler({journeyReader, survey = createSurvey()}) {
   }
 }
 
-module.exports = {STARS, MASS, decodeAddress, parseName, missingIndices, boxDistance, reach, createSurvey, createBoxelSurveyHandler}
+module.exports = {STARS, MASS, ORIGIN, decodeAddress, parseName, missingIndices, boxDistance, reach, createSurvey, createBoxelSurveyHandler}

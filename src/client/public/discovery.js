@@ -201,6 +201,34 @@
   }
 
   el('odds-first').addEventListener('change', gaps)
+
+  // The frontier: which direction to fly so that missing systems are likely to be untouched.
+  let frontierBusy = false
+  async function frontier() {
+    if (frontierBusy) return; frontierBusy = true
+    const status = el('frontier-status'); status.textContent = 'Sampling thirty places around you…'; status.dataset.kind = ''; el('frontier').replaceChildren()
+    try {
+      const r = await fetch(`${base}/frontier`, {cache: 'no-store'}), out = await r.json()
+      if (!r.ok) throw Error(out.error || 'The frontier map is unavailable')
+      const best = out.regions.find(x => x.odds != null && !x.locked && !x.thin) || out.regions[0]
+      status.textContent = `Where you are, ${Math.round(out.here.share * 100)}% of systems are on record and a missing one has about a ${out.here.odds}% chance of being untouched. The best solid direction is ${best.distanceLy.toLocaleString('en-US')} ly ${best.heading}, at about ${best.odds}%.`
+      el('frontier').replaceChildren(...out.regions.map(x => {
+        const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), head = make('div'), tags = make('div', 'tags')
+        rate.append(make('strong', '', x.odds == null ? 'No figure' : `${x.odds}%`), make('span', '', x.odds == null ? 'nothing on record' : 'chance untouched'))
+        head.append(make('b', '', `${x.distanceLy.toLocaleString('en-US')} ly ${x.heading}`)); if (x.target) head.append(copyButton(x.target)); body.append(head)
+        if (x.target) tags.append(make('span', '', `Plot to ${x.target}`))
+        if (x.jumps != null) tags.append(make('span', '', `about ${jumps(x.jumps)}`))
+        if (x.share != null) tags.append(make('span', '', `${Math.round(x.share * 100)}% on record`))
+        tags.append(make('span', '', `${x.known.toLocaleString('en-US')} known systems in the sample`))
+        if (x.locked) tags.append(make('span', 'low', 'Permit-locked space'))
+        else if (x.thin && x.odds != null) tags.append(make('span', 'low', 'Thin space, figure less certain'))
+        body.append(tags); li.append(rate, body); return li
+      }))
+      el('frontier-notice').textContent = out.notice
+    } catch (e) { status.textContent = e.message; status.dataset.kind = 'bad' }
+    frontierBusy = false
+  }
+  el('frontier-go').addEventListener('click', frontier)
   for (const b of document.querySelectorAll('[data-scope]')) b.addEventListener('click', () => { scope = b.dataset.scope; for (const x of document.querySelectorAll('[data-scope]')) x.setAttribute('aria-pressed', String(x === b)); gaps() })
 
   // Rare stars: nearest of the chosen type, with how much of each system is still unscanned.
