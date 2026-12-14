@@ -9,6 +9,7 @@
 // It exits when its stdin closes, so it never outlives the service that started it.
 import Foundation
 import AppKit
+import ApplicationServices
 import ScreenCaptureKit
 import CoreGraphics
 import ImageIO
@@ -25,6 +26,33 @@ if args.contains("--check") { print(CGPreflightScreenCaptureAccess() ? "allowed"
 
 // --front prints "app | window title" for the window that has focus, so the deck can tell the game from
 // other Wine windows such as Steam. It prints nothing when the title cannot be read.
+// --raise brings the game's window to the front, waits up to three seconds for it to get there, and prints the result.
+if args.contains("--raise") {
+    func frontLine() -> String {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return "" }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let w = list.first { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ((($0[kCGWindowBounds as String] as? [String: Any])?["Width"] as? Double) ?? 0) >= 200 }
+        return "\(app.localizedName ?? "") | \(w?[kCGWindowName as String] as? String ?? "")"
+    }
+    let isGame: (String) -> Bool = { $0.range(of: "\\| ?elite.{0,3}dangerous \\(client\\)$", options: [.regularExpression, .caseInsensitive]) != nil }
+    let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    guard let game = all.first(where: { isGame("x | " + (($0[kCGWindowName as String] as? String) ?? "")) }),
+          let pid = game[kCGWindowOwnerPID as String] as? Int32, let app = NSRunningApplication(processIdentifier: pid) else { print("nowindow"); exit(2) }
+    if !isGame(frontLine()) {
+        app.activate(options: [.activateAllWindows])
+        // Ask the window itself to come forward too, in case the app has another window (Steam) on top.
+        // A background tool may not activate another app directly on recent macOS; the accessibility route is allowed.
+        let ax = AXUIElementCreateApplication(pid); var value: CFTypeRef?
+        let set = AXUIElementSetAttributeValue(ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        if args.contains("--verbose") { FileHandle.standardError.write(Data("trusted \(AXIsProcessTrusted()) frontmost-set \(set.rawValue)\n".utf8)) }
+        if AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &value) == .success, let windows = value as? [AXUIElement] {
+            for w in windows { var t: CFTypeRef?; AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t)
+                if isGame("x | " + ((t as? String) ?? "")) { AXUIElementPerformAction(w, kAXRaiseAction as CFString); AXUIElementSetAttributeValue(w, kAXMainAttribute as CFString, kCFBooleanTrue) } }
+        }
+        for _ in 0..<60 { if isGame(frontLine()) { break }; RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+    }
+    print(isGame(frontLine()) ? "raised" : "failed"); exit(isGame(frontLine()) ? 0 : 1)
+}
 if args.contains("--front") {
     guard CGPreflightScreenCaptureAccess(), let app = NSWorkspace.shared.frontmostApplication else { exit(0) }
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []

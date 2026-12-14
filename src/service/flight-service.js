@@ -41,8 +41,8 @@ const execText = (cmd, args) => new Promise(resolve => execFile(cmd, args, {time
 function createFrontmost({run = execText, viewBinary = path.join(__dirname, '..', '..', '..', 'bin', 'gameview'),
   probe = () => fs.existsSync(viewBinary) ? execText(viewBinary, ['--front']) : Promise.resolve('')} = {}) {
   let at = 0, name = ''
-  return async () => {
-    if (Date.now() - at < 1000) return name
+  return async (fresh = false) => {
+    if (!fresh && Date.now() - at < 1000) return name
     const titled = String(await probe() || '').trim()
     if (titled.includes(' | ')) name = titled
     else {
@@ -55,11 +55,16 @@ function createFrontmost({run = execText, viewBinary = path.join(__dirname, '..'
   }
 }
 
+// Brings the game's window to the front and waits, up to a second, for macOS to report it there.
+function createRaise({viewBinary = path.join(__dirname, '..', '..', '..', 'bin', 'gameview')} = {}) {
+  return async () => { if (fs.existsSync(viewBinary)) await execText(viewBinary, ['--raise']) }
+}
+
 function createFlightService({deck, bindingsDir, instruments, view, binary = path.join(__dirname, '..', '..', '..', 'bin', 'keysender'), gamePattern} = {}) {
   let sender = null, frontmost = null
   if (!deck) {
     sender = createSender(binary); frontmost = createFrontmost()
-    deck = createDeck({bindings: createBindingsReader(bindingsDir), sender, frontmost, flightState: instruments && instruments.flightState ? instruments.flightState : null, ...(gamePattern ? {gamePattern} : {})})
+    deck = createDeck({bindings: createBindingsReader(bindingsDir), sender, frontmost, raise: createRaise(), flightState: instruments && instruments.flightState ? instruments.flightState : null, ...(gamePattern ? {gamePattern} : {})})
   }
   const posts = {
     '/cockpit/flight/press': b => deck.press({action: b.action, phase: b.phase}),

@@ -158,3 +158,29 @@ test('the deck carries thrusters, targeting, power and scanner controls, and sti
   const kinds = Object.fromEntries(ACTIONS.map(a => [a.id, a.kind]))
   assert.equal(kinds.LeftThrustButton, 'hold'); assert.equal(kinds.ExplorationFSSRadioTuningX_Increase, 'hold'); assert.equal(kinds.SelectTarget, 'tap')
 })
+
+test('a key pressed while another window is in front brings the game forward first, and is refused if that fails', async () => {
+  const keys = await resolveBindings(BINDS)
+  const make = raiseWorks => {
+    let front = 'Safari | Notes', raised = 0; const sent = []
+    const d = createDeck({bindings: async () => keys, sender: {send: e => sent.push(e)}, setTimer: () => 0, clearTimer: () => {},
+      frontmost: async () => front, raise: async () => { raised++; if (raiseWorks) front = 'wine | Elite - Dangerous (CLIENT)' }})
+    d.arm({minutes: 5})
+    return {d, sent, raised: () => raised}
+  }
+  const ok = make(true)
+  await ok.d.press({action: 'YawLeftButton', phase: 'tap'})
+  assert.equal(ok.raised(), 1); assert.ok(ok.sent.length > 0, 'the key goes out once the game is in front')
+  await ok.d.press({action: 'YawLeftButton', phase: 'up'}); await ok.d.press({action: 'YawLeftButton', phase: 'tap'})
+  assert.equal(ok.raised(), 1, 'no raise when the game is already in front')
+  const bad = make(false)
+  await assert.rejects(bad.d.press({action: 'YawLeftButton', phase: 'tap'}), e => e.status === 409 && /front/i.test(e.message))
+  assert.equal(bad.sent.length, 0, 'nothing is typed into another app')
+})
+
+test('every new press reads the front window fresh, never from a cached answer', async () => {
+  const keys = await resolveBindings(BINDS), asked = []
+  const d = createDeck({bindings: async () => keys, sender: {send() {}}, setTimer: () => 0, clearTimer: () => {}, frontmost: async fresh => { asked.push(fresh); return 'wine | Elite - Dangerous (CLIENT)' }})
+  d.arm({minutes: 5}); await d.press({action: 'YawLeftButton', phase: 'tap'})
+  assert.deepEqual(asked, [true])
+})

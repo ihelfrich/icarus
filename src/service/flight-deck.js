@@ -116,7 +116,7 @@ const HOLD_MS = 600, TAP_MS = 60, MAX_PER_SECOND = 30
 // With the window title known the string is "app | title", and only the game client's own window counts.
 const GAME_PATTERN = /^(wine|elite.{0,3}dangerous(64)?( \(client\))?)$|^(wine|[^|]*elite[^|]*) \| elite.{0,3}dangerous( \(client\))?$/i
 
-function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, gamePattern = GAME_PATTERN, flightState = null}) {
+function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, gamePattern = GAME_PATTERN, flightState = null, raise = null}) {
   let armedUntil = 0, recent = []
   const held = new Map() // action id -> {binding, timer}
   const armed = () => now() < armedUntil
@@ -147,8 +147,10 @@ function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTim
     if (held.has(action)) { // renewal of a hold: keep it down, push the release out
       const h = held.get(action); clearTimer(h.timer); h.timer = setTimer(() => release(action), HOLD_MS); return {ok: true}
     }
-    const front = await frontmost()
-    if (!gamePattern.test(front || '')) { releaseAll(); throw fail(409, 'Elite is not the front window on the Mac') }
+    let front = await frontmost(true)
+    // Elite ignores keys while another window has focus, so the deck brings the game forward before the key goes out.
+    if (!gamePattern.test(front || '') && raise) { try { await raise() } catch {} front = await frontmost(true) }
+    if (!gamePattern.test(front || '')) { releaseAll(); throw fail(409, raise ? 'Could not bring Elite to the front on the Mac' : 'Elite is not the front window on the Mac') }
     down(b)
     // A hold lasts only while the phone keeps renewing it, so a dropped connection lets go of the key.
     held.set(action, {binding: b, timer: setTimer(() => release(action), phase === 'tap' ? TAP_MS : HOLD_MS)})
