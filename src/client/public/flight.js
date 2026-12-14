@@ -15,9 +15,9 @@
   // One key's height is whatever lets the open tab fill its area without scrolling, within a comfortable range.
   const deckEl = document.querySelector('.deck'), wide = matchMedia('(min-width:900px) and (min-height:521px)')
   function sizeKeys() {
-    const rows = {fly: 2, jump: 3, menus: 4, ship: 3, target: 2}[document.body.dataset.tab] || 3, gap = wide.matches ? 10 : 6
+    const rows = {fly: 2, jump: 3, dock: 4, menus: 4, ship: 3, target: 2}[document.body.dataset.tab] || 3, gap = wide.matches ? 10 : 6
     const fit = Math.floor((deckEl.clientHeight - rows * gap - 12) / rows)
-    deckEl.style.setProperty('--k', Math.max(wide.matches ? 48 : 34, Math.min(wide.matches ? 116 : 92, fit)) + 'px')
+    deckEl.style.setProperty('--k', Math.max(wide.matches ? 38 : 34, Math.min(wide.matches ? 116 : 92, fit)) + 'px')
   }
   new ResizeObserver(sizeKeys).observe(deckEl)
   function showTab(name) {
@@ -248,6 +248,8 @@
     const trading = !!(trade && trade.step && trade.step.active), g = trading ? trade : found; if (!g) return
     const s = g.step, key = JSON.stringify([trading, g.system, s.kind, s.title, s.level, s.copy]); if (key === guideKey) return; guideKey = key
     el('guide').dataset.level = s.level
+    // The Dock tab lights up while a landing is under way. The tab never changes under your finger.
+    el('tabs').querySelector('[data-tab=dock]').dataset.hint = String(trading && ['request', 'land', 'denied'].includes(s.kind))
     if (trading) el('g-eyebrow').textContent = s.kind === 'land' ? 'Cleared to dock' : s.kind === 'denied' ? 'Docking' : 'Trade · do this next'
     else el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system · do this next' : s.kind === 'wait' ? 'Guide' : `Do this next${g.unseen != null ? ` · ${g.unseen} unseen systems nearby` : ''}`
     el('g-title').textContent = s.title; el('g-title').title = s.text

@@ -145,6 +145,27 @@
       <button type="button" class="key" data-action="OrbitLinesToggle">Orbit lines</button>
     </div>
   </section>
+  <section class="pane dock" aria-label="Docking">
+    <h2>Docking</h2>
+    <div class="dpad">
+      <button type="button" class="key up" data-action="UpThrustButton">Up</button>
+      <button type="button" class="key left" data-action="LeftThrustButton">Left</button>
+      <button type="button" class="key mid" data-action="SetSpeedZero">Stop</button>
+      <button type="button" class="key right" data-action="RightThrustButton">Right</button>
+      <button type="button" class="key down" data-action="DownThrustButton">Down</button>
+    </div>
+    <div class="row">
+      <button type="button" class="key" data-action="ForwardThrustButton">Forward</button>
+      <button type="button" class="key" data-action="BackwardThrustButton">Back</button>
+      <button type="button" class="key gear" data-action="LandingGearToggle">Landing gear</button>
+    </div>
+    <div class="row four">
+      <button type="button" class="key" data-action="SetSpeed25">25</button>
+      <button type="button" class="key" data-action="SetSpeed50">50</button>
+      <button type="button" class="key" data-action="FocusLeftPanel" title="Contacts is in the left panel. Request Docking is under the station's name.">Left panel</button>
+      <button type="button" class="key" data-action="ShipSpotLightToggle">Lights</button>
+    </div>
+  </section>
   <section class="pane menu" aria-label="Menus">
     <h2>Menus</h2>
     <div class="dpad">
@@ -171,6 +192,7 @@
 <nav class="tabs" id="tabs" aria-label="Control groups">
   <button type="button" data-tab="fly">Fly</button>
   <button type="button" data-tab="jump">Jump</button>
+  <button type="button" data-tab="dock">Dock</button>
   <button type="button" data-tab="menus">Menus</button>
   <button type="button" data-tab="ship">Ship</button>
   <button type="button" data-tab="target">Target</button>

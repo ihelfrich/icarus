@@ -17,6 +17,7 @@ const ACTIONS = [
   ['PrimaryFire', 'Primary fire (hold)', 'ship', 'hold'], ['ExplorationFSSEnter', 'System scanner', 'ship', 'tap'], ['DeployHeatSink', 'Heat sink', 'ship', 'tap'],
   ['ToggleCargoScoop', 'Cargo scoop', 'ship', 'tap'], ['LandingGearToggle', 'Landing gear', 'ship', 'tap'], ['ShipSpotLightToggle', 'Lights', 'ship', 'tap'], ['NightVisionToggle', 'Night vision', 'ship', 'tap'],
   ['LeftThrustButton', 'Thrust left', 'thrust', 'hold'], ['RightThrustButton', 'Thrust right', 'thrust', 'hold'], ['UpThrustButton', 'Thrust up', 'thrust', 'hold'], ['DownThrustButton', 'Thrust down', 'thrust', 'hold'],
+  ['ForwardThrustButton', 'Thrust forward', 'thrust', 'hold'], ['BackwardThrustButton', 'Thrust back', 'thrust', 'hold'],
   ['ToggleFlightAssist', 'Flight assist', 'ship', 'tap'], ['DeployHardpointToggle', 'Hardpoints', 'ship', 'tap'], ['PlayerHUDModeToggle', 'HUD mode', 'ship', 'tap'], ['OrbitLinesToggle', 'Orbit lines', 'ship', 'tap'],
   ['SelectTarget', 'Target ahead', 'target', 'tap'], ['CycleNextTarget', 'Next target', 'target', 'tap'], ['SelectHighestThreat', 'Highest threat', 'target', 'tap'], ['QuickCommsPanel', 'Quick comms', 'target', 'tap'],
   ['IncreaseSystemsPower', 'Power to systems', 'power', 'tap'], ['IncreaseEnginesPower', 'Power to engines', 'power', 'tap'], ['IncreaseWeaponsPower', 'Power to weapons', 'power', 'tap'], ['ResetPowerDistribution', 'Balance power', 'power', 'tap'],

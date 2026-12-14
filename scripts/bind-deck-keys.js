@@ -13,6 +13,7 @@ const PLAN = {
   PitchUpButton: {key: 'Key_K'}, PitchDownButton: {key: 'Key_I'}, RollLeftButton: {key: 'Key_Comma'}, RollRightButton: {key: 'Key_Period'},
   SetSpeed25: {key: 'Key_2', modifiers: RC}, SetSpeed50: {key: 'Key_5', modifiers: RC}, SetSpeed75: {key: 'Key_7', modifiers: RC}, SetSpeed100: {key: 'Key_9', modifiers: RC},
   GalaxyMapOpen: {key: 'Key_G', modifiers: RC}, SystemMapOpen: {key: 'Key_M', modifiers: RC}, NightVisionToggle: {key: 'Key_N', modifiers: RC}, PrimaryFire: {key: 'Key_F', modifiers: RC},
+  ForwardThrustButton: {key: 'Key_W', modifiers: RC}, BackwardThrustButton: {key: 'Key_S', modifiers: RC},
 }
 const dir = process.env.ELITE_BINDINGS_DIR || path.join(liveOptionsDir() || '', 'Bindings')
 const start = fs.readdirSync(dir).filter(n => /^StartPreset\..*start$/.test(n)).sort().pop()

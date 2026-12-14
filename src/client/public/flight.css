@@ -107,7 +107,7 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
   .deck{grid-area:tab;display:flex;flex-direction:column;align-items:stretch;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
   .col{display:contents}
   .deck .pane{display:none;padding:0;border:0;background:none;gap:6px;margin-bottom:6px;flex:none}.pane h2{display:none}.row,.dpad{gap:6px}
-  body[data-tab=fly] :is(.throttle,.thrust),body[data-tab=jump] :is(.jump,.scan),body[data-tab=menus] .menu,body[data-tab=ship] .ship,body[data-tab=target] .target{display:grid}
+  body[data-tab=fly] :is(.throttle,.thrust),body[data-tab=jump] :is(.jump,.scan),body[data-tab=menus] .menu,body[data-tab=dock] .dock,body[data-tab=ship] .ship,body[data-tab=target] .target{display:grid}
   .phone-only{display:grid}.throttle .row.five{display:none}.throttle .row{display:contents}.throttle{grid-template-columns:repeat(5,1fr)}
   .thrust .dpad{grid-template:46px/repeat(4,1fr)}.thrust .dpad .key{grid-area:auto}
   .jump .key.big,.jump [data-action=TargetNextRouteSystem]{display:none}.jump .row{display:contents}.jump{grid-template-columns:repeat(3,1fr)}
@@ -115,7 +115,7 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
   .menu .row:not(.four){grid-template-columns:1fr}.menu .row.four{grid-template-columns:1fr 1fr}
   .ship{grid-template-columns:repeat(4,1fr)}.ship .row{display:contents}
   .dpad .mid{font-size:10px;padding:2px}.coach{padding:5px 8px}.say p{-webkit-line-clamp:1}
-  .tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
   .tabs button{min-height:42px;padding:4px;font-size:12px;border-color:#6b3a10}
   .tabs button[aria-current=true]{background:var(--amber);color:var(--ink);border-color:var(--amber)}
   .unbound{display:none}
@@ -133,10 +133,12 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 /* Keys grow to use the room a tab has. The script measures the tab area and sets --k, the height of one key. */
 .deck .pane .key{min-height:0;height:var(--k,46px);overflow:hidden;line-height:1.15}
 .deck .dpad{grid-template:repeat(3,var(--k,46px))/repeat(3,1fr)}.deck .thrust .dpad{grid-template:var(--k,46px)/repeat(4,1fr)}
+.dock{order:4}.deck .dock{grid-template-columns:2fr 1fr}.deck .dock .row:not(.four){grid-template-columns:1fr}.deck .dock .row.four{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}
+.deck .dock .gear{border-color:var(--green);color:#d9ffe8}.tabs button[data-hint=true]:not([aria-current=true]){border-color:var(--green);color:var(--green);box-shadow:0 0 12px #7dffb055}
 .deck .menu{grid-template-columns:2fr 1fr}.deck .menu .row.four{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.deck .menu .dpad .key:not(.mid){font-size:20px}
 /* A tablet, a laptop or the Mac app: the picture fills the left, the controls sit in a column on the right, and everything is larger. */
 @media (min-width:900px) and (min-height:521px){
-  body{gap:10px 14px;padding:12px;grid-template:"bar bar" auto "coach coach" auto "guide guide" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.55fr) minmax(380px,1fr)}
+  body{gap:10px 14px;padding:12px;grid-template:"bar bar" auto "coach coach" auto "view quick" auto "view tab" minmax(0,1fr) "guide tabs" auto/minmax(0,1.55fr) minmax(380px,1fr)}
   .bar{font-size:15px;padding:8px 14px;gap:22px}.bar .read:nth-of-type(2),.bar .read:nth-of-type(3){display:grid}.read{flex:0 1 auto}.read strong{font-size:18px;max-width:none}.read span{font-size:11px}.arm{font-size:14px}
   .armctl button{min-height:46px;font-size:14px;padding:8px 18px}
   .viewslot{align-self:start}.pad{width:min(100%,62dvh);max-height:62dvh}.pad.live{width:100%}

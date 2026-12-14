@@ -184,3 +184,14 @@ test('every new press reads the front window fresh, never from a cached answer',
   d.arm({minutes: 5}); await d.press({action: 'YawLeftButton', phase: 'tap'})
   assert.deepEqual(asked, [true])
 })
+
+test('the docking tab has forward and back thrusters to hold, and every key on the page is a deck action', () => {
+  const kinds = Object.fromEntries(ACTIONS.map(a => [a.id, a.kind])), groups = Object.fromEntries(ACTIONS.map(a => [a.id, a.group]))
+  assert.equal(kinds.ForwardThrustButton, 'hold'); assert.equal(kinds.BackwardThrustButton, 'hold'); assert.equal(groups.ForwardThrustButton, 'thrust')
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'client', 'public', 'flight.html'), 'utf8')
+  const dock = html.match(/<section class="pane dock"[\s\S]*?<\/section>/)
+  assert.ok(dock, 'a docking pane exists'); assert.match(html, /data-tab="dock"/)
+  for (const id of ['UpThrustButton', 'DownThrustButton', 'LeftThrustButton', 'RightThrustButton', 'ForwardThrustButton', 'BackwardThrustButton', 'LandingGearToggle', 'SetSpeedZero', 'FocusLeftPanel']) assert.match(dock[0], new RegExp(`data-action="${id}"`), id)
+  assert.doesNotMatch(dock[0], /UseBoostJuice/, 'no boost beside the landing keys')
+  for (const m of html.matchAll(/data-action="([^"]+)"/g)) assert.ok(m[1] in kinds, m[1])
+})
