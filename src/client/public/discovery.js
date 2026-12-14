@@ -85,6 +85,36 @@
   }
   fetch(`${base}/discovery-log`, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject()).then(record).catch(() => { el('mine-summary').textContent = 'Your record is unavailable right now.' })
 
+  // The naming-gap survey is the slow one, so it runs on its own and fills in when ready.
+  let gapTurn = 0
+  async function gaps() {
+    const mine = ++gapTurn, status = el('gap-status')
+    status.textContent = 'Surveying the cubes around you. This takes up to a minute…'; status.dataset.kind = ''; el('gaps').replaceChildren()
+    try {
+      const r = await fetch(`${base}/boxel-survey?radius=${radius}`, {cache: 'no-store'}), out = await r.json()
+      if (mine !== gapTurn) return
+      if (!r.ok) throw Error(out.error || 'The survey is unavailable')
+      const cells = out.cells.filter(c => c.missing.length).sort((a, b) => b.missing.length - a.missing.length)
+      status.textContent = `${out.totalMissing.toLocaleString('en-US')} systems that exist and appear in no database, across ${cells.length} of the ${out.cells.length} cubes surveyed.${out.failed ? ` ${out.failed} cube${out.failed === 1 ? '' : 's'} could not be checked and are left out.` : ''}`
+      el('gaps').replaceChildren(...cells.map(c => {
+        const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags'), names = make('div', 'names')
+        rate.append(make('strong', '', `${c.missing.length} unseen`), make('span', '', `of ${c.highest + 1} or more systems`))
+        body.append(make('b', '', c.aliases.map(a => `${a}…`).join('  or  ')))
+        tags.append(make('span', 'good', c.stars), make('span', '', `${c.size} ly cube`), make('span', '', `center ${c.distanceLy} ly away`))
+        if (c.jumps != null) tags.append(make('span', '', jumps(c.jumps)))
+        if (!c.spanshComplete) tags.append(make('span', 'low', 'One database only partly checked'))
+        for (const entry of c.names) for (const [i, name] of entry.names.entries()) {
+          if (i) names.append(make('span', 'more', 'or'))
+          if (navigator.clipboard) { const b = make('button', '', name); b.type = 'button'; b.title = 'Copy this name'; b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(name); const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was }, 1500) } catch {} }); names.append(b) }
+          else names.append(make('span', '', name))
+        }
+        if (c.missing.length > c.names.length) names.append(make('span', 'more', `and ${c.missing.length - c.names.length} more`))
+        body.append(tags, names); li.append(rate, body); return li
+      }))
+      el('gap-notice').textContent = out.notice
+    } catch (e) { if (mine === gapTurn) { status.textContent = e.message; status.dataset.kind = 'bad' } }
+  }
+
   async function load() {
     const mine = ++turn; say('Looking for systems nobody has scanned. This takes about 20 seconds…')
     try {
@@ -95,6 +125,6 @@
       say(`${out.counts.partial} systems with known unscanned bodies and ${out.counts.unsurveyed} unsurveyed systems nearby.`)
     } catch (e) { if (mine === turn) say(e.message, true) }
   }
-  for (const b of document.querySelectorAll('[data-radius]')) b.addEventListener('click', () => { radius = Number(b.dataset.radius); for (const x of document.querySelectorAll('[data-radius]')) x.setAttribute('aria-pressed', String(x === b)); load() })
-  load()
+  for (const b of document.querySelectorAll('[data-radius]')) b.addEventListener('click', () => { radius = Number(b.dataset.radius); for (const x of document.querySelectorAll('[data-radius]')) x.setAttribute('aria-pressed', String(x === b)); load(); gaps() })
+  load(); gaps()
 })()
