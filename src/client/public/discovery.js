@@ -10,15 +10,18 @@
   // Copies text with the clipboard API where the page has it, and with a hidden text box where it does not
   // (a phone reaching the panel over the home network).
   async function copyText(text) {
-    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true } } catch {}
+    let sent = false
+    const remote = !['localhost', '127.0.0.1'].includes(location.hostname)
+    if (remote) { try { const r = await fetch('/api/clipboard', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})}); if (r.ok) sent = true } catch {} }
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return sent ? 'mac' : true } } catch {}
     const box = document.createElement('textarea'); box.value = text; box.setAttribute('readonly', ''); box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'
     document.body.append(box); box.select(); box.setSelectionRange(0, text.length)
     let ok = false; try { ok = document.execCommand('copy') } catch {}
-    box.remove(); return ok
+    box.remove(); return sent ? 'mac' : ok
   }
   function wireCopy(b, text, label) {
     b.type = 'button'; b.title = 'Copy this name'
-    b.addEventListener('click', async () => { b.textContent = await copyText(text) ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = label }, 1500) })
+    b.addEventListener('click', async () => { const done = await copyText(text); b.textContent = done === 'mac' ? 'On the Mac clipboard' : done ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = label }, 1500) })
     return b
   }
   const copyButton = name => wireCopy(make('button', 'copy', 'Copy name'), name, 'Copy name')
@@ -166,13 +169,6 @@
       tags.append(make('span', '', l.stars), reachTag(l)); body.append(nameButtons(l.names), tags); li.append(rate, body); return li
     }))
     el('longshot-block').hidden = false
-    const pick = out.run.slice().sort((a, b) => (b.reach === 'certain') - (a.reach === 'certain') || b.odds - a.odds).slice(0, 3)
-    el('now-next-note').textContent = pick.length ? `The three with the best chance of being untouched, one-jump systems first. All ${out.unseen} are under Unseen systems.` : 'No unseen systems found within 100 ly.'
-    el('now-next').replaceChildren(...pick.map(s => {
-      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags')
-      rate.append(make('strong', '', `${s.odds}%`), make('span', '', 'chance untouched'))
-      tags.append(make('span', '', s.stars), reachTag(s)); body.append(nameButtons(s.names), tags); li.append(rate, body); return li
-    }))
     el('gap-notice').textContent = out.notice
   }
   async function gaps() {
@@ -210,6 +206,32 @@
   }
 
   el('odds-first').addEventListener('change', gaps)
+
+  // The guide: one best next step, read from the journal and the unseen census. It advises and never flies.
+  let guideKey = '', guideVoice = false, guideSystem = null
+  try { guideVoice = localStorage.getItem('discovery-voice') === 'on' } catch {}
+  function speak(text) { if (!guideVoice || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u) }
+  function showVoice() { const b = el('g-voice'); b.textContent = guideVoice ? 'Voice on' : 'Voice off'; b.setAttribute('aria-pressed', String(guideVoice)) }
+  el('g-voice').addEventListener('click', () => { guideVoice = !guideVoice; try { localStorage.setItem('discovery-voice', guideVoice ? 'on' : 'off') } catch {}; showVoice(); if (guideVoice) speak('Voice on.'); else if ('speechSynthesis' in window) speechSynthesis.cancel() })
+  showVoice()
+  function drawGuide(g) {
+    const s = g.step, key = JSON.stringify([g.system, s]); if (key === guideKey) return
+    guideKey = key
+    const box = el('guide'); box.dataset.level = s.level; box.dataset.kind = s.kind
+    el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system. Nobody on record has been here.' : s.kind === 'wait' ? 'Guide' : 'Do this next'
+    el('g-title').textContent = s.title; el('g-text').textContent = s.text
+    const copy = el('g-copy'); copy.hidden = !s.copy
+    if (s.copy) { const fresh = wireCopy(make('button', 'copy big', 'Copy name'), s.copy, 'Copy name'); fresh.id = 'g-copy'; copy.replaceWith(fresh) }
+    el('g-items').replaceChildren(...s.items.map(i => { const li = make('li'); li.append(make('b', '', i.name), make('span', '', i.detail)); if (i.copy) li.append(copyButton(i.copy)); return li }))
+    el('g-items-head').hidden = !s.items.length; el('g-items-head').textContent = s.kind === 'map' ? 'Worth mapping here' : 'Or try'
+    el('g-notes').replaceChildren(...s.notes.map(n => make('li', n.kind, n.text)))
+    const arrived = g.system !== guideSystem; guideSystem = g.system
+    if (s.kind !== 'wait' && s.kind !== 'survey') speak(`${arrived && s.level === 'untouched' ? 'Untouched system. ' : ''}${s.title}.`)
+  }
+  async function pollGuide() {
+    try { const r = await fetch(`${base}/guide`, {cache: 'no-store'}); if (r.ok) drawGuide(await r.json()) } catch {}
+  }
+  pollGuide(); setInterval(() => { if (!document.hidden) pollGuide() }, 3000)
 
   // The frontier: which direction to fly so that missing systems are likely to be untouched.
   let frontierBusy = false

@@ -26,12 +26,19 @@
 
 <section class="view" data-view-panel="now" aria-labelledby="h-live">
   <h2 id="h-live">Right now</h2>
+  <div class="guide" id="guide" data-level="idle" aria-live="polite">
+    <p class="g-eyebrow" id="g-eyebrow">Guide</p>
+    <strong id="g-title">Reading your journal…</strong>
+    <p id="g-text"></p>
+    <div class="g-actions"><button type="button" class="copy big" id="g-copy" hidden>Copy name</button><button type="button" class="copy" id="g-voice" aria-pressed="false">Voice off</button></div>
+    <h3 id="g-items-head" hidden>Or try</h3>
+    <ol id="g-items"></ol>
+    <ul id="g-notes"></ul>
+  </div>
   <p class="status" id="live-status" role="status" aria-live="polite">Reading your journal…</p>
   <div class="tally" id="live-tally"></div>
   <ol class="loops" id="live-bodies"></ol>
-  <h3>Best unseen systems to try next</h3>
-  <p class="lede" id="now-next-note">Finding the unseen systems around you…</p>
-  <ol class="loops" id="now-next"></ol>
+  <h3>Bodies in this system</h3>
   <details class="how"><summary>How this works</summary><p id="live-notice">Read from the game's own journal as you fly. Values are estimates from the community's scan formula, and species are predicted from each world's atmosphere, gravity and temperature.</p></details>
 </section>
 

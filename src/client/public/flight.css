@@ -78,7 +78,7 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 @media all{
   html,body{height:100dvh;overflow:hidden}
   body{display:grid;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
-    grid-template:"bar" auto "view" auto "coach" auto "quick" auto "tab" minmax(0,1fr) "tabs" auto/minmax(0,1fr)}
+    grid-template:"bar" auto "view" auto "coach" auto "guide" auto "quick" auto "tab" minmax(0,1fr) "tabs" auto/minmax(0,1fr)}
   .bar{grid-area:bar;flex-wrap:nowrap;gap:10px;padding:4px 8px;border-left-width:3px;font-size:12px}
   .bar .read:nth-of-type(2),.bar .read:nth-of-type(3){display:none}.read strong{max-width:24vw;font-size:13px}.read span{font-size:9px}
   .arm{flex:0 0 auto;font-size:11px}.read{flex:1 1 0}.arm[data-state=blocked]{flex:1}.arm[data-state=blocked] ~ .read{display:none}
@@ -124,7 +124,7 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 @media (max-width:899px) and (max-height:720px) and (orientation:portrait){.deck .key{min-height:38px}.dpad{grid-template:repeat(3,38px)/repeat(3,1fr)}.thrust .dpad{grid-template:38px/repeat(4,1fr)}}
 /* A phone on its side: the picture takes the left of the screen at full height, the controls sit under the right thumb. */
 @media (max-height:520px) and (orientation:landscape){
-  body{grid-template:"view bar" auto "view coach" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.6fr) minmax(250px,1fr);gap:4px 8px}
+  body{grid-template:"view bar" auto "view coach" auto "view guide" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.6fr) minmax(250px,1fr);gap:4px 8px}
   .viewslot{align-self:center}.pad.live{max-height:calc(100dvh - 12px);width:auto;max-width:100%;margin:auto;height:100%}
   .say p,.star,.gauge.wide{display:none}.coach{grid-template-columns:minmax(0,1fr) auto;padding:4px 8px}#voice{grid-column:2}
   .q-throttle .key{min-height:32px}.q-main .key,.q-main .key.big{min-height:44px}.key{min-height:40px}.tabs button{min-height:34px}
@@ -136,7 +136,7 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 .deck .menu{grid-template-columns:2fr 1fr}.deck .menu .row.four{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.deck .menu .dpad .key:not(.mid){font-size:20px}
 /* A tablet, a laptop or the Mac app: the picture fills the left, the controls sit in a column on the right, and everything is larger. */
 @media (min-width:900px) and (min-height:521px){
-  body{gap:10px 14px;padding:12px;grid-template:"bar bar" auto "coach coach" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.55fr) minmax(380px,1fr)}
+  body{gap:10px 14px;padding:12px;grid-template:"bar bar" auto "coach coach" auto "guide guide" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.55fr) minmax(380px,1fr)}
   .bar{font-size:15px;padding:8px 14px;gap:22px}.bar .read:nth-of-type(2),.bar .read:nth-of-type(3){display:grid}.read{flex:0 1 auto}.read strong{font-size:18px;max-width:none}.read span{font-size:11px}.arm{font-size:14px}
   .armctl button{min-height:46px;font-size:14px;padding:8px 18px}
   .viewslot{align-self:start}.pad{width:min(100%,62dvh);max-height:62dvh}.pad.live{width:100%}
@@ -152,3 +152,13 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
   .dpad .mid{font-size:15px}.deck .menu .dpad .key:not(.mid){font-size:26px}
   .tabs{gap:8px}.tabs button{min-height:58px;font-size:16px}
 }
+/* The discovery guide: one line that says what to do next, with the name one tap from the Mac clipboard. */
+.guide{grid-area:guide;display:flex;align-items:center;gap:10px;min-width:0;padding:6px 10px;border:1px solid var(--amber-dim);border-left:4px solid var(--amber);background:#1a0c03cc}
+.guide[data-level=idle]{border-left-color:#6b4a2a}
+.guide[data-level=untouched]{border-color:var(--green);border-left-color:var(--green);background:#0f2a1acc;box-shadow:0 0 18px #7dffb044}
+.g-say{flex:1;min-width:0;display:grid}
+#g-eyebrow{font-size:9px;text-transform:uppercase;letter-spacing:.18em;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.guide[data-level=untouched] #g-eyebrow{color:var(--green);opacity:1}
+#g-title{font-size:15px;color:#ffe2b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}
+#g-copy{flex:none;min-height:38px;padding:4px 12px;font-size:12px;background:var(--amber);color:var(--ink);border-color:var(--amber)}
+@media (max-height:520px) and (orientation:landscape){#g-eyebrow{display:none}.guide{padding:3px 8px}#g-copy{min-height:30px}}
+@media (min-width:900px) and (min-height:521px){.guide{padding:10px 14px;gap:16px}#g-eyebrow{font-size:11px}#g-title{font-size:22px}#g-copy{min-height:50px;font-size:15px;padding:6px 22px}}

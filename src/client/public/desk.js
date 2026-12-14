@@ -1,15 +1,18 @@
 // Shared by the planning pages: copy buttons, capped lists, a bar of views, and a reload when a newer build is served.
 window.Desk = (() => {
   async function copyText(text) {
-    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true } } catch {}
+    let sent = false
+    const remote = !['localhost', '127.0.0.1'].includes(location.hostname)
+    if (remote) { try { const r = await fetch('/api/clipboard', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})}); if (r.ok) sent = true } catch {} }
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return sent ? 'mac' : true } } catch {}
     const box = document.createElement('textarea'); box.value = text; box.setAttribute('readonly', ''); box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'
     document.body.append(box); box.select(); box.setSelectionRange(0, text.length)
     let ok = false; try { ok = document.execCommand('copy') } catch {}
-    box.remove(); return ok
+    box.remove(); return sent ? 'mac' : ok
   }
   function copyButton(name, label = 'Copy name') {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'copy'; b.textContent = label; b.title = `Copy "${name}"`
-    b.addEventListener('click', async () => { b.textContent = await copyText(name) ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = label }, 1500) })
+    b.addEventListener('click', async () => { const done = await copyText(name); b.textContent = done === 'mac' ? 'On the Mac clipboard' : done ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = label }, 1500) })
     return b
   }
 

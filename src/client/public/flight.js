@@ -239,6 +239,26 @@
   async function stayAwake() { try { if (!lock && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null }) } } catch {} }
   addEventListener('pointerdown', stayAwake, {once: true}); document.addEventListener('visibilitychange', stayAwake)
 
+  // The discovery guide: the one best next step from the journal and the unseen census. It only advises.
+  let guideKey = '', guideSystem = null
+  async function guide() {
+    let g; try { const r = await fetch(`${base}/guide`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); if (!r.ok) return; g = await r.json() } catch { return }
+    const s = g.step, key = JSON.stringify([g.system, s.kind, s.title, s.level, s.copy]); if (key === guideKey) return; guideKey = key
+    el('guide').dataset.level = s.level
+    el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system · do this next' : s.kind === 'wait' ? 'Guide' : `Do this next${g.unseen != null ? ` · ${g.unseen} unseen systems nearby` : ''}`
+    el('g-title').textContent = s.title; el('g-title').title = s.text
+    const b = el('g-copy'); b.hidden = !s.copy; b.dataset.name = s.copy || ''; b.textContent = local ? 'Copy name' : 'Copy to Mac'
+    const arrived = g.system !== guideSystem; guideSystem = g.system
+    if (s.kind !== 'wait' && s.kind !== 'survey') speak(`${arrived && s.level === 'untouched' ? 'Untouched system. ' : ''}${s.title}.`)
+  }
+  el('g-copy').addEventListener('click', async () => {
+    const b = el('g-copy'), text = b.dataset.name; if (!text) return
+    let ok = false
+    try { const r = await fetch(`${base}/clipboard`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})}); ok = r.ok } catch {}
+    b.textContent = ok ? 'On the Mac clipboard' : 'Copy failed'; setTimeout(() => { b.textContent = local ? 'Copy name' : 'Copy to Mac' }, 1800)
+  })
+  guide(); setInterval(() => { if (!document.hidden) guide() }, 3000)
+
   // A phone keeps this page open for days. When a newer build is served, load it, but never while a key is held.
   let build = null
   async function checkBuild() {
