@@ -54,6 +54,37 @@
     el('notice').textContent = out.notice
   }
 
+  // Your own record comes from the journal, so it loads at once and does not wait for the search.
+  function record(log) {
+    const t = log.tally, box = (n, label, extra) => { const d = make('div'); d.append(make('strong', '', String(n)), make('span', '', label)); if (extra) d.append(make('span', 'wait', extra)); return d }
+    const waiting = k => t[k].pending ? `${t[k].pending} waiting to be sold` : t[k].lost ? `${t[k].lost} lost before selling` : ''
+    el('tally').replaceChildren(box(t.discovered.claimed, 'First discoveries', waiting('discovered')), box(t.mapped.claimed, 'First mappings', waiting('mapped')), box(t.footfall, 'First footfalls', ''))
+    el('mine-summary').textContent = log.scanned
+      ? `From the ${log.scanned} stars and planets in your journal.${log.unsoldSystems ? ` You are carrying unsold first-discovery data from ${log.unsoldSystems} system${log.unsoldSystems === 1 ? '' : 's'}. Sell it at a station before taking risks.` : ''}${log.mine.length ? '' : ' Every one of them had already been discovered by someone else.'}`
+      : 'No scans in your journal yet.'
+    const word = {claimed: 'yours', pending: 'sell to claim', lost: 'lost'}
+    el('mine').replaceChildren(...log.mine.map(b => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', b.type)); body.append(make('b', '', b.body))
+      if (b.discovered) tags.append(make('span', b.discovered === 'lost' ? 'low' : 'good', `First discovered: ${word[b.discovered]}`))
+      if (b.mapped) tags.append(make('span', b.mapped === 'lost' ? 'low' : 'good', `First mapped: ${word[b.mapped]}`))
+      if (b.footfall) tags.append(make('span', 'good', 'First footfall'))
+      body.append(tags); li.append(rate, body); return li
+    }))
+    el('openings-summary').textContent = log.openingCount
+      ? `${log.openingCount} world${log.openingCount === 1 ? '' : 's'} you scanned had no mapping or no footfall on record when you were there. Someone else discovered them first, and these marks were still free. Most recent first.`
+      : 'Nothing open. Scan planets and any that nobody has mapped or walked on will be listed here.'
+    el('openings').replaceChildren(...log.openings.map(o => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags'), head = make('div')
+      rate.append(make('strong', '', o.type), make('span', '', o.arrivalLs == null ? '' : `${o.arrivalLs.toLocaleString('en-US')} ls from arrival`))
+      head.append(make('b', '', o.body), copyButton(o.system)); body.append(head)
+      if (o.open.includes('map')) tags.append(make('span', 'good', 'First mapping open'))
+      if (o.open.includes('footfall')) tags.append(make('span', 'good', 'First footfall open'))
+      body.append(tags); li.append(rate, body); return li
+    }))
+  }
+  fetch(`${base}/discovery-log`, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject()).then(record).catch(() => { el('mine-summary').textContent = 'Your record is unavailable right now.' })
+
   async function load() {
     const mine = ++turn; say('Looking for systems nobody has scanned. This takes about 20 seconds…')
     try {

@@ -37,6 +37,7 @@ const routes = new Map([
   ['/api/colony', '/cockpit/colony'],
   ['/api/exobio', '/cockpit/exobio'],
   ['/api/first-discovery', '/cockpit/first-discovery'],
+  ['/api/discovery-log', '/cockpit/discovery-log'],
   ['/api/arrival-brief', '/cockpit/arrival-brief'],
   ['/api/travel-history', '/cockpit/travel-history'],
   ['/api/spansh-route', '/cockpit/spansh-route'],
