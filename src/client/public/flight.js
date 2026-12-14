@@ -101,5 +101,58 @@
       el('r-jumps').textContent = Number.isFinite(d.remainingJumps) ? String(d.remainingJumps) : '—'
     } catch {}
   }
-  refresh(); readouts(); setInterval(refresh, 5000); setInterval(readouts, 5000)
+  // ---- flight instruments: what the game's own files say, turned into one line of advice ----
+  let voice = localStorage.getItem('deck.voice') === 'on', spokenKey = '', spokenAt = 0
+  const voiceButton = el('voice')
+  function showVoice() { voiceButton.setAttribute('aria-pressed', String(voice)); voiceButton.textContent = voice ? 'Voice on' : 'Voice off' }
+  function speak(text) {
+    if (!voice || !text || !('speechSynthesis' in window)) return
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u)
+  }
+  voiceButton.addEventListener('click', () => {
+    voice = !voice; localStorage.setItem('deck.voice', voice ? 'on' : 'off'); showVoice()
+    if (voice) speak('Voice on.'); else if ('speechSynthesis' in window) speechSynthesis.cancel()
+  })
+  showVoice()
+  const chip = (text, cls = '') => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s }
+  async function instruments() {
+    let d
+    try { const r = await fetch(`${base}/flight/instruments`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); d = await r.json(); if (!r.ok) throw Error(d.error) }
+    catch { el('coach').dataset.level = 'idle'; el('c-title').textContent = 'No instruments'; el('c-text').textContent = 'The Mac is not answering.'; return }
+    const a = d.advice, f = d.flags
+    el('coach').dataset.level = a.level; el('c-title').textContent = a.title; el('c-text').textContent = a.text
+    // A new piece of advice is spoken once; danger repeats until it clears.
+    if (a.say && (a.key !== spokenKey || (a.level === 'danger' && Date.now() - spokenAt > 6000))) { speak(a.say); spokenAt = Date.now() }
+    spokenKey = a.key
+    const star = d.incoming || d.star, disc = el('c-disc')
+    disc.dataset.lit = String(!!star); disc.dataset.fuel = String(star ? star.scoopable !== false : true)
+    disc.style.background = star ? star.color : ''; disc.style.boxShadow = star ? `0 0 22px ${star.color}` : ''
+    el('c-kind').textContent = star ? `${d.incoming ? 'Ahead: ' : ''}${star.kind}${star.scoopable ? ' · fuel' : star.scoopable === false ? ' · no fuel' : ''}` : 'No star yet'
+    const fuel = el('c-fuel'); fuel.style.width = `${d.fuel.percent ?? 0}%`; fuel.dataset.low = String(f.lowFuel)
+    el('c-fuel-text').textContent = d.fuel.main == null ? 'no reading' : `${d.fuel.main.toFixed(1)}${d.fuel.capacity ? ` / ${d.fuel.capacity}` : ''} t`
+    const s = d.scoop, sc = el('c-scoop')
+    sc.style.width = `${s.active ? Math.round((s.closeness ?? 0) * 100) : 0}%`; sc.dataset.hold = String(s.closeness != null && s.closeness >= .85)
+    el('c-scoop-text').textContent = !s.active ? 'idle' : s.rate == null ? 'starting' : `${Math.round(s.rate * 1000)} kg/s${s.closeness != null ? ` · ${Math.round(s.closeness * 100)}%` : ''}`
+    el('c-next').textContent = d.next && d.next.name ? `${d.next.name} · ${d.next.kind}${d.next.scoopable ? ' · fuel' : d.next.scoopable === false ? ' · no fuel' : ''}${d.next.remaining != null ? ` · ${d.next.remaining} left` : ''}` : 'no target'
+    const chips = el('c-chips'); chips.replaceChildren()
+    if (d.live) {
+      if (f.overheating) chips.append(chip('Overheating', 'bad'))
+      if (f.hyperspace) chips.append(chip('Hyperspace')); else if (f.supercruise) chips.append(chip('Supercruise')); else if (f.docked) chips.append(chip('Docked')); else chips.append(chip('Normal space'))
+      if (f.scooping) chips.append(chip('Scooping', 'good'))
+      if (f.charging) chips.append(chip('Drive charging', 'good'))
+      if (f.cooldown) chips.append(chip('Cooldown'))
+      if (f.massLocked) chips.append(chip('Mass locked', 'warn'))
+      if (f.lowFuel) chips.append(chip('Fuel low', 'bad'))
+      // Any of these three stops the drive from charging.
+      if (f.landingGear && !f.docked) chips.append(chip('Gear down', 'warn'))
+      if (f.cargoScoop) chips.append(chip('Cargo scoop open', 'warn'))
+      if (f.hardpoints) chips.append(chip('Hardpoints out', 'warn'))
+    }
+  }
+  // Keep the screen awake while the deck is open, where the browser allows it.
+  let lock = null
+  async function stayAwake() { try { if (!lock && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null }) } } catch {} }
+  addEventListener('pointerdown', stayAwake, {once: true}); document.addEventListener('visibilitychange', stayAwake)
+
+  refresh(); readouts(); instruments(); setInterval(refresh, 5000); setInterval(readouts, 5000); setInterval(instruments, 700)
 })()

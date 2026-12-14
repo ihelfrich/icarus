@@ -47,7 +47,7 @@ function createFrontmost(run = (cmd, args) => new Promise(resolve => execFile(cm
   }
 }
 
-function createFlightService({deck, bindingsDir, binary = path.join(__dirname, '..', '..', '..', 'bin', 'keysender'), gamePattern} = {}) {
+function createFlightService({deck, bindingsDir, instruments, binary = path.join(__dirname, '..', '..', '..', 'bin', 'keysender'), gamePattern} = {}) {
   let sender = null, frontmost = null
   if (!deck) {
     sender = createSender(binary); frontmost = createFrontmost()
@@ -60,13 +60,18 @@ function createFlightService({deck, bindingsDir, binary = path.join(__dirname, '
   }
   async function handler(req, res, next) {
     const pathname = req.url.split('?')[0]
-    if (pathname !== '/cockpit/flight/status' && !posts[pathname]) return next()
+    if (pathname !== '/cockpit/flight/status' && pathname !== '/cockpit/flight/instruments' && !posts[pathname]) return next()
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
     try {
       if (pathname === '/cockpit/flight/status') {
         if (req.method !== 'GET') throw fail(405, 'Use GET')
         const s = await deck.status()
         return res.end(JSON.stringify({...s, front: frontmost ? await frontmost() : null}))
+      }
+      if (pathname === '/cockpit/flight/instruments') {
+        if (req.method !== 'GET') throw fail(405, 'Use GET')
+        if (!instruments) throw fail(503, 'Flight instruments unavailable')
+        return res.end(JSON.stringify(instruments()))
       }
       if (req.method !== 'POST') throw fail(405, 'Use POST')
       if (!sameOrigin(req)) throw fail(403, 'Cross-site request refused')

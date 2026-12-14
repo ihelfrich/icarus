@@ -17,6 +17,16 @@
   <div class="read"><span>Jumps left</span><strong id="r-jumps">—</strong></div>
   <div class="armctl"><button type="button" id="arm-on" hidden>Arm for 4 hours</button><button type="button" id="arm-off">Disarm</button></div>
 </header>
+<section class="coach" id="coach" data-level="idle" aria-label="Flight instruments">
+  <div class="star"><i id="c-disc"></i><span id="c-kind">No star yet</span></div>
+  <div class="say" aria-live="polite"><strong id="c-title">Waiting for Elite</strong><p id="c-text">These instruments come alive when you are in the cockpit.</p><div class="chips" id="c-chips"></div></div>
+  <div class="tank">
+    <div class="gauge"><span>Fuel</span><div class="meter"><i id="c-fuel"></i></div><b id="c-fuel-text">no reading</b></div>
+    <div class="gauge"><span>Scoop</span><div class="meter scoop"><i id="c-scoop"></i><em title="Hold here"></em></div><b id="c-scoop-text">idle</b></div>
+    <div class="gauge wide"><span>Next</span><b id="c-next">no target</b></div>
+  </div>
+  <button type="button" id="voice" aria-pressed="false">Voice off</button>
+</section>
 <p class="status" id="status" role="status" aria-live="polite">One touch sends one key press to Elite. Nothing here flies the ship for you.</p>
 <main class="deck">
   <section class="pane jump" aria-label="Jump">

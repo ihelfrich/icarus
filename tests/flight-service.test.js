@@ -55,3 +55,16 @@ test('only this computer counts as the same origin', () => {
   assert.equal(sameOrigin({headers: {origin: 'http://localhost:3300', host: 'evil.example'}}), false)
   assert.equal(sameOrigin({headers: {origin: 'null', host: 'localhost:3300'}}), false)
 })
+
+test('instruments are served read-only, and their absence is reported plainly', async () => {
+  const svc = createFlightService({deck: fakeDeck([]), instruments: () => ({live: true, advice: {key: 'scooping'}})})
+  const server = http.createServer((req, res) => svc.handler(req, res, () => { res.statusCode = 404; res.end() }))
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${server.address().port}/cockpit/flight/instruments`
+  try {
+    const r = await fetch(url); assert.equal(r.status, 200); assert.equal((await r.json()).advice.key, 'scooping')
+    assert.equal((await fetch(url, {method: 'POST'})).status, 405)
+  } finally { await new Promise(r => server.close(r)) }
+  const s = await serve(fakeDeck([]))
+  try { assert.equal((await fetch(s.base + '/cockpit/flight/instruments')).status, 503) } finally { await s.close() }
+})
