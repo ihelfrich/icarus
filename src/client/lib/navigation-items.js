@@ -59,6 +59,14 @@ function NavPanelNavItems (activePanel, query) {
       }
     },
     {
+      name: 'Galaxy',
+      icon: 'star',
+      url: {
+        pathname: '/nav/galaxy',
+        query
+      }
+    },
+    {
       name: 'Nearby',
       icon: 'system-orbits',
       url: {

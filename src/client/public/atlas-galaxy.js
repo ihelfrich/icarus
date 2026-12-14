@@ -53,6 +53,8 @@ function edgeFade(edge, px, py) {
   const dist = Math.min(gx, edge.width - 1 - gx, gy, edge.height - 1 - gy), t = Math.max(0, Math.min(1, dist / feather));
   return t * t * (3 - 2 * t);
 }
+// Density ramp, low to high. The terminal skin recolors it along with everything else.
+const DENSITY_RAMP = [[30, 70, 130], [90, 205, 210], [205, 240, 250]].map(c => window.AtlasSkin ? window.AtlasSkin.rgb(c) : c);
 function colorize(img, edge) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
@@ -63,7 +65,7 @@ function colorize(img, edge) {
     const px = (i / 4) % c.width, py = Math.floor(i / 4 / c.width), fade = edgeFade(edge, px, py);
     if (!fade) { p[i + 3] = 0; continue; }
     const t = Math.pow(v, 1.35);
-    const lo = [30, 70, 130], mid = [90, 205, 210], hi = [205, 240, 250];
+    const [lo, mid, hi] = DENSITY_RAMP;
     const [a, b, k] = t < .6 ? [lo, mid, t / .6] : [mid, hi, (t - .6) / .4];
     p[i] = a[0] + (b[0] - a[0]) * k; p[i + 1] = a[1] + (b[1] - a[1]) * k; p[i + 2] = a[2] + (b[2] - a[2]) * k;
     p[i + 3] = Math.min(220, 30 + 190 * Math.pow(v, .8)) * fade;
