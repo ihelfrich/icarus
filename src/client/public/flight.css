@@ -67,3 +67,4 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 .pad.live #pad-dot{width:26px;height:26px;margin:-13px;background:transparent;border:2px solid var(--amber);box-shadow:0 0 10px var(--amber)}
 .pad.live .pad-hint{bottom:6px;text-shadow:0 0 6px #000,0 0 2px #000;color:#ffe2b0}
 @media (min-width:900px){body.viewing .deck{grid-template-columns:1fr 2fr 1fr}}
+.key.notnow{opacity:.45}.key.notnow::after{content:' · supercruise only';font-size:10px}

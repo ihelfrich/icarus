@@ -13,10 +13,24 @@ if CommandLine.arguments.contains("--check") {
 }
 let source = CGEventSource(stateID: .hidSystemState)
 var held = Set<CGKeyCode>()
+// Modifier keys: the general flag, plus the flag that says which side of the keyboard it is. Games running
+// under Wine read a modifier from these flags, not from the key press alone, so without them a combination
+// such as Right Control + M arrives as a bare M.
+let modifiers: [CGKeyCode: UInt64] = [
+    56: 0x20000 | 0x2, 60: 0x20000 | 0x4,        // left, right shift
+    59: 0x40000 | 0x1, 62: 0x40000 | 0x2000,     // left, right control
+    58: 0x80000 | 0x20, 61: 0x80000 | 0x40,      // left, right alt
+    55: 0x100000 | 0x8, 54: 0x100000 | 0x10,     // left, right command
+]
+func flags() -> CGEventFlags { CGEventFlags(rawValue: held.reduce(UInt64(0x100)) { $0 | (modifiers[$1] ?? 0) }) }
 func post(_ code: CGKeyCode, _ down: Bool) {
-    guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
-    event.post(tap: .cghidEventTap)
     if down { held.insert(code) } else { held.remove(code) }
+    guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
+    if modifiers[code] != nil { event.type = .flagsChanged }
+    event.flags = flags()
+    event.post(tap: .cghidEventTap)
+    // Give the game a moment to register a modifier before the key that follows it, and after the key before it.
+    if modifiers[code] != nil { usleep(15_000) }
 }
 // If the service goes away, let go of every key rather than leave one stuck down.
 func releaseAll() { for code in held { post(code, false) } }

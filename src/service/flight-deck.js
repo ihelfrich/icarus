@@ -14,7 +14,7 @@ const ACTIONS = [
   ['ForwardKey', 'Throttle up', 'throttle', 'hold'], ['BackwardKey', 'Throttle down', 'throttle', 'hold'], ['UseBoostJuice', 'Boost', 'throttle', 'tap'],
   ['PitchUpButton', 'Pitch up', 'steer', 'hold'], ['PitchDownButton', 'Pitch down', 'steer', 'hold'], ['YawLeftButton', 'Yaw left', 'steer', 'hold'], ['YawRightButton', 'Yaw right', 'steer', 'hold'],
   ['RollLeftButton', 'Roll left', 'steer', 'hold'], ['RollRightButton', 'Roll right', 'steer', 'hold'],
-  ['PrimaryFire', 'Discovery scan (hold)', 'ship', 'hold'], ['ExplorationFSSEnter', 'System scanner', 'ship', 'tap'], ['DeployHeatSink', 'Heat sink', 'ship', 'tap'],
+  ['PrimaryFire', 'Primary fire (hold)', 'ship', 'hold'], ['ExplorationFSSEnter', 'System scanner', 'ship', 'tap'], ['DeployHeatSink', 'Heat sink', 'ship', 'tap'],
   ['ToggleCargoScoop', 'Cargo scoop', 'ship', 'tap'], ['LandingGearToggle', 'Landing gear', 'ship', 'tap'], ['ShipSpotLightToggle', 'Lights', 'ship', 'tap'], ['NightVisionToggle', 'Night vision', 'ship', 'tap'],
   ['UI_Up', 'Up', 'menu', 'tap'], ['UI_Down', 'Down', 'menu', 'tap'], ['UI_Left', 'Left', 'menu', 'tap'], ['UI_Right', 'Right', 'menu', 'tap'], ['UI_Select', 'Select', 'menu', 'tap'], ['UI_Back', 'Back', 'menu', 'tap'],
   ['CycleNextPanel', 'Next tab', 'menu', 'tap'], ['CyclePreviousPanel', 'Previous tab', 'menu', 'tap'],

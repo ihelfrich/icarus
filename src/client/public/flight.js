@@ -134,6 +134,8 @@
     sc.style.width = `${s.active ? Math.round((s.closeness ?? 0) * 100) : 0}%`; sc.dataset.hold = String(s.closeness != null && s.closeness >= .85)
     el('c-scoop-text').textContent = !s.active ? 'idle' : s.rate == null ? 'starting' : `${Math.round(s.rate * 1000)} kg/s${s.closeness != null ? ` · ${Math.round(s.closeness * 100)}%` : ''}`
     el('c-next').textContent = d.next && d.next.name ? `${d.next.name} · ${d.next.kind}${d.next.scoopable ? ' · fuel' : d.next.scoopable === false ? ' · no fuel' : ''}${d.next.remaining != null ? ` · ${d.next.remaining} left` : ''}` : 'no target'
+    // Buttons that only do something in supercruise are dimmed outside it.
+    for (const b of document.querySelectorAll('[data-needs=supercruise]')) b.classList.toggle('notnow', d.live && !f.supercruise)
     const chips = el('c-chips'); chips.replaceChildren()
     if (d.live) {
       if (f.overheating) chips.append(chip('Overheating', 'bad'))

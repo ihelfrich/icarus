@@ -39,7 +39,7 @@
     <div class="row">
       <button type="button" class="key" data-action="GalaxyMapOpen">Galaxy map</button>
       <button type="button" class="key" data-action="SystemMapOpen">System map</button>
-      <button type="button" class="key" data-action="ExplorationFSSEnter">System scanner</button>
+      <button type="button" class="key" data-action="ExplorationFSSEnter" data-needs="supercruise">System scanner</button>
     </div>
   </section>
   <section class="pane steer" aria-label="Steering">
@@ -68,7 +68,7 @@
   <section class="pane ship" aria-label="Ship">
     <h2>Ship</h2>
     <div class="row">
-      <button type="button" class="key" data-action="PrimaryFire">Discovery scan (hold)</button>
+      <button type="button" class="key" data-action="PrimaryFire" title="Fires fire group 1. It runs the discovery scanner only if the scanner is in that group; otherwise it deploys hardpoints.">Fire group 1 (hold)</button>
       <button type="button" class="key" data-action="DeployHeatSink">Heat sink</button>
       <button type="button" class="key" data-action="ToggleCargoScoop">Cargo scoop</button>
     </div>
