@@ -42,6 +42,7 @@ const files = new Map([
   ['/atlas.html', ['atlas.html', 'text/html; charset=utf-8']],
   ['/atlas.css', ['atlas.css', 'text/css; charset=utf-8']],
   ['/atlas.js', ['atlas.js', 'application/javascript; charset=utf-8']],
+  ['/atlas-galaxy.js', ['atlas-galaxy.js', 'application/javascript; charset=utf-8']],
   ['/system-atlas.html', ['system-atlas.html', 'text/html; charset=utf-8']],
   ['/system-atlas.css', ['system-atlas.css', 'text/css; charset=utf-8']],
   ['/system-atlas.js', ['system-atlas.js', 'application/javascript; charset=utf-8']],

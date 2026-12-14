@@ -19,6 +19,10 @@ let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null,manualOrigin=nu
 let quickAction='journey';
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
+let galaxy=null;
+const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
+// Camera bands by scale (px per ly): local keeps today's perspective; regional and galaxy views are orthographic.
+function bandWeights(){const ls=Math.log10(view.s),local=smooth(Math.log10(.35),0,ls),galaxyBand=(1-smooth(Math.log10(.01),Math.log10(.04),ls))*(1-local);return {local,regional:Math.max(0,1-local-galaxyBand),galaxy:galaxyBand};}
 const visibleLayer=k=>el(k).checked;
 const endpoint = new URLSearchParams(location.search).get('surface')==='touch' ? '/api/journey' : '/cockpit/journey';
 if(endpoint.startsWith('/api/')){el('orbits').href='/system-atlas.html?surface=touch';}
@@ -150,7 +154,7 @@ function zoomAt(mult,x=w/2,y=h/2){
 }
 function project3(p){const dx=p[0]-view.center3[0],dy=p[1]-view.center3[1],dz=p[2]-view.center3[2],cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),x=dx*cy-dz*sy,z=dx*sy+dz*cy;return [x,dy*cp-z*sp,dy*sp+z*cp]}
 function screen(p){
- if(plane==='3d'){const [x,y,z]=project3(p),perspective=Math.max(.65,Math.min(1.5,1/(1+z/view.depth)));return [w/2+(x-view.cx)*view.s*perspective,h/2-(y-view.cy)*view.s*perspective]}
+ if(plane==='3d'){const [x,y,z]=project3(p),perspective=1+(Math.max(.65,Math.min(1.5,1/(1+z/view.depth)))-1)*bandWeights().local;return [w/2+(x-view.cx)*view.s*perspective,h/2-(y-view.cy)*view.s*perspective]}
  const [a,b]=planes[plane];return [w/2+(p[a]-view.cx)*view.s,h/2-(p[b]-view.cy)*view.s];
 }
 function drawSoon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
@@ -171,7 +175,8 @@ function draw(){
  const d=canvas.width/w;ctx.setTransform(d,0,0,canvas.height/h,0,0);
  ctx.fillStyle='#060f1f';ctx.fillRect(0,0,w,h);
  const haze=ctx.createRadialGradient(w*.41,h*.49,4,w*.41,h*.49,Math.max(w,h)*.8);haze.addColorStop(0,'#244367');haze.addColorStop(.32,'#132c49');haze.addColorStop(.7,'#091b31');haze.addColorStop(1,'#060f1f');ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
- ctx.save();ctx.translate(w*.48,h*.43);ctx.rotate(-.38);
+ const decor=galaxy&&galaxy.hasDensity()?bandWeights().local:1;
+ ctx.save();ctx.globalAlpha=decor;ctx.translate(w*.48,h*.43);ctx.rotate(-.38);
  for(let i=0;i<4;i++){ctx.beginPath();ctx.ellipse(0,0,w*(.3+i*.11),h*(.12+i*.08),0,0,Math.PI*2);ctx.strokeStyle=i===0?'#84bfd011':'#8eb3d007';ctx.lineWidth=i===0?27:17;ctx.stroke()}
  ctx.restore();
  for(let i=0;i<145;i++){const x=((i*179.31+31)%997)/997*w,y=((i*367.79+17)%991)/991*h,r=i%11===0?1.25:.55;ctx.globalAlpha=i%7===0?.45:.2;ctx.fillStyle=i%9===0?'#ffe0c2':'#c5e9ff';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
@@ -184,6 +189,7 @@ function draw(){
  for(let y=offset(oy,spacing);y<h;y+=spacing){ctx.moveTo(0,y);ctx.lineTo(w,y);}
  ctx.strokeStyle='#6c9ab019';ctx.lineWidth=1;ctx.stroke();
  ctx.strokeStyle='#91c4d12a';ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,h);ctx.moveTo(0,oy);ctx.lineTo(w,oy);ctx.stroke();
+ if(galaxy)galaxy.drawBackground(ctx,d);
  if(mode!=='nearby'&&visibleLayer('layerHistory')){ctx.shadowColor='#bdacffaa';ctx.shadowBlur=15;vecPath(segments.history,'#aa92ebaa',[]);ctx.shadowBlur=0;vecPath(segments.history,'#d0bdff',[]);}
  if(mode!=='nearby'&&visibleLayer('layerRoute')){ctx.shadowColor='#69f5edaa';ctx.shadowBlur=18;vecPath(segments.route,'#57deda88',[]);ctx.shadowBlur=0;vecPath(segments.route,'#a0fff4',[]);}
  if(mode==='nearby'&&visibleLayer('layerNearby')){
@@ -211,6 +217,7 @@ function draw(){
   ctx.beginPath();ctx.moveTo(source[0],source[1]);ctx.lineTo(destination[0],destination[1]);ctx.strokeStyle='#8af0b399';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#cbffe4';ctx.lineWidth=2;ctx.stroke();
   const angle=Math.atan2(destination[1]-source[1],destination[0]-source[0]);ctx.beginPath();ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle-.45),destination[1]-12*Math.sin(angle-.45));ctx.moveTo(destination[0],destination[1]);ctx.lineTo(destination[0]-12*Math.cos(angle+.45),destination[1]-12*Math.sin(angle+.45));ctx.stroke();
  }
+ if(galaxy)galaxy.drawLayers(ctx);
  const byPriority=x=>x.current||x.manualOrigin?5:x.key===selected?4:n(x.jump)?3:x.survey?2:x.communityNearby?0:1;
  points=visible.filter(row=>row.p).map(row=>{const [x,y]=screen(row.p);return {row,x,y,depth:plane==='3d'?project3(row.p)[2]:0};}).filter(o=>o.x>=-10&&o.y>=-10&&o.x<=w+10&&o.y<=h+10);
  points.sort((a,b)=>plane==='3d'?b.depth-a.depth||byPriority(a.row)-byPriority(b.row):byPriority(a.row)-byPriority(b.row));
@@ -224,7 +231,7 @@ function draw(){
   if(row.markets?.length){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle=marketBuy&&marketSell?C.marketSell:color;ctx.lineWidth=2;ctx.stroke();}
   if(row.current){ctx.strokeStyle='#ffffff88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-21,y);ctx.lineTo(x-13,y);ctx.moveTo(x+13,y);ctx.lineTo(x+21,y);ctx.moveTo(x,y-21);ctx.lineTo(x,y-13);ctx.moveTo(x,y+13);ctx.lineTo(x,y+21);ctx.stroke();}
  }
- if(visibleLayer('layerLabels')){
+ if(visibleLayer('layerLabels')&&bandWeights().local>.4){
   const boxes=[];ctx.font='600 11px system-ui,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#071220';ctx.fillStyle='#e8f5ff';
   const canvasRect=canvas.getBoundingClientRect();
   const obstacles=['field-beacon','plot-readout','map-controls','geometry-key'].map(id=>el(id)).filter(node=>node&&!node.hidden&&getComputedStyle(node).display!=='none').map(node=>{const r=node.getBoundingClientRect();return {l:r.left-canvasRect.left-7,r:r.right-canvasRect.left+7,t:r.top-canvasRect.top-7,b:r.bottom-canvasRect.top+7};});
@@ -248,7 +255,8 @@ function draw(){
   }
  }
  el('empty').hidden=visible.some(x=>x.p);
- put('scale',visible.some(x=>x.p)?format(step)+' LY / GRID  •  '+format(view.s)+' PX/LY':'');
+ put('scale',visible.some(x=>x.p)?format(step)+' LY / GRID  •  '+(view.s<1?view.s.toPrecision(2):format(view.s))+' PX/LY':'');
+ if(galaxy)galaxy.afterDraw();
 }
 function update(d){
  data=d;
@@ -583,6 +591,7 @@ new ResizeObserver(()=>{
 }).observe(canvas);
 window.addEventListener('pagehide',()=>clearTimeout(timed));
 window.addEventListener('pageshow',event=>{if(event.persisted)poll();});
+if(window.AtlasGalaxy){try{galaxy=window.AtlasGalaxy({el,set,put,format,reportAge,screen,drawSoon,remotePath,copySystemName,bands:bandWeights,view:()=>view,plane:()=>plane,size:()=>[w,h],data:()=>data,holdView:()=>{fitPending=false;},touch:endpoint.startsWith('/api/')});}catch(e){console.error('Galaxy layer unavailable',e);}}
 const inboundScout=new URLSearchParams(location.search).get('scout');
 if(inboundScout&&inboundScout.trim().length<=100&&!/[\x00-\x1f]/.test(inboundScout)){
  el('scout-name').value=inboundScout.trim();document.querySelector('.scout').open=true;
