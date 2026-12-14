@@ -36,15 +36,16 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
   fs.mkdirSync(dir, {recursive: true})
   const file = path.join(dir, 'galaxy.sqlite')
   const db = new DatabaseSync(file)
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000; PRAGMA synchronous=NORMAL;
     CREATE TABLE IF NOT EXISTS systems(address TEXT PRIMARY KEY, name TEXT, name_lc TEXT, x REAL, y REAL, z REAL);
     CREATE INDEX IF NOT EXISTS systems_name ON systems(name_lc);
     CREATE TABLE IF NOT EXISTS stations(market_id INTEGER PRIMARY KEY, system_address TEXT, system_name TEXT, name TEXT, type TEXT, pad INTEGER, arrival_ls REAL, economy TEXT, second_economy TEXT);
     CREATE TABLE IF NOT EXISTS markets(market_id INTEGER PRIMARY KEY, system_name TEXT, system_lc TEXT, station_name TEXT, station_type TEXT, updated_at INTEGER, x REAL, y REAL, z REAL);
     CREATE INDEX IF NOT EXISTS markets_system ON markets(system_lc);
     CREATE INDEX IF NOT EXISTS markets_time ON markets(updated_at);
-    CREATE TABLE IF NOT EXISTS rows(market_id INTEGER, commodity TEXT, buy INTEGER, sell INTEGER, stock INTEGER, demand INTEGER, PRIMARY KEY(market_id, commodity));
-    CREATE INDEX IF NOT EXISTS rows_commodity ON rows(commodity);
+    CREATE TABLE IF NOT EXISTS commodities(id INTEGER PRIMARY KEY, name TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS rows(commodity_id INTEGER, market_id INTEGER, buy INTEGER, sell INTEGER, stock INTEGER, demand INTEGER, PRIMARY KEY(commodity_id, market_id)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS rows_market ON rows(market_id);
     CREATE TABLE IF NOT EXISTS lanes(key TEXT PRIMARY KEY, fx REAL, fy REAL, fz REAL, tx REAL, ty REAL, tz REAL, weight REAL, at INTEGER, neutron INTEGER);
     CREATE TABLE IF NOT EXISTS heat(cell TEXT, hour INTEGER, kind TEXT, count INTEGER, x REAL, y REAL, z REAL, PRIMARY KEY(cell, hour, kind));
     CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);`)
@@ -57,6 +58,16 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     depth++
     db.exec('BEGIN')
     try { const out = fn(); db.exec('COMMIT'); return out } catch (e) { db.exec('ROLLBACK'); throw e } finally { depth-- }
+  }
+
+  const commodityIds = new Map()
+  function commodityId(name) {
+    let id = commodityIds.get(name)
+    if (id !== undefined) return id
+    prep('comInsert', 'INSERT OR IGNORE INTO commodities(name) VALUES(?)').run(name)
+    id = prep('comGet', 'SELECT id FROM commodities WHERE name = ?').get(name).id
+    commodityIds.set(name, id)
+    return id
   }
 
   function coordinatesFor(systemAddress, systemName) {
@@ -97,7 +108,7 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
 
   function upsertMarket({marketId, systemName, stationName, stationType, updatedAt, rows}) {
     const t = Date.parse(updatedAt || '')
-    if (!Number.isFinite(marketId) || !Number.isFinite(t) || !Array.isArray(rows)) return false
+    if (!Number.isFinite(marketId) || !Number.isFinite(t) || !Array.isArray(rows) || t > now() + DAY) return false
     return transaction(() => {
       const existing = prep('mktTime', 'SELECT updated_at FROM markets WHERE market_id = ?').get(marketId)
       if (existing && existing.updated_at >= t) return false
@@ -108,10 +119,10 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
         station_type = COALESCE(excluded.station_type, station_type), updated_at = excluded.updated_at, x = COALESCE(excluded.x, x), y = COALESCE(excluded.y, y), z = COALESCE(excluded.z, z)`)
         .run(marketId, systemName || null, systemName ? String(systemName).toLowerCase() : null, stationName || null, stationType || null, t, c ? c.x : null, c ? c.y : null, c ? c.z : null)
       prep('rowsDelete', 'DELETE FROM rows WHERE market_id = ?').run(marketId)
-      const ins = prep('rowInsert', 'INSERT OR REPLACE INTO rows(market_id, commodity, buy, sell, stock, demand) VALUES(?, ?, ?, ?, ?, ?)')
+      const ins = prep('rowInsert', 'INSERT OR REPLACE INTO rows(commodity_id, market_id, buy, sell, stock, demand) VALUES(?, ?, ?, ?, ?, ?)')
       for (const r of rows) {
         if (!r || typeof r.commodity !== 'string') continue
-        ins.run(marketId, r.commodity.toLowerCase(), r.buyPrice | 0, r.sellPrice | 0, r.stock | 0, r.demand | 0)
+        ins.run(commodityId(r.commodity.toLowerCase()), marketId, r.buyPrice | 0, r.sellPrice | 0, r.stock | 0, r.demand | 0)
       }
       return true
     })
@@ -129,9 +140,9 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     const imports = side === 'imports'
     const sql = `SELECT m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z, r.buy, r.sell, r.stock, r.demand, s.pad, s.arrival_ls, s.name AS st_name
       FROM rows r JOIN markets m ON m.market_id = r.market_id LEFT JOIN stations s ON s.market_id = m.market_id
-      WHERE r.commodity = ? AND m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})
+      WHERE r.commodity_id = ? AND m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})
       AND ${imports ? 'r.sell > 0 AND r.demand > 0' : 'r.buy > 0 AND r.stock > 0'} ORDER BY ${imports ? 'r.sell DESC' : 'r.buy ASC'}`
-    const it = prep('offers:' + side, sql).iterate(String(commodity).toLowerCase(), now() - maxAgeDays * DAY, ...box(center, radiusLy), includeCarriers ? 1 : 0)
+    const it = prep('offers:' + side, sql).iterate(commodityId(String(commodity).toLowerCase()), now() - maxAgeDays * DAY, ...box(center, radiusLy), includeCarriers ? 1 : 0)
     const out = []
     for (const [r, p, d] of withinSphere(it, center, radiusLy)) {
       out.push({system: r.system_name, station: r.station_name || r.st_name, type: r.station_type, coordinates: p, distanceLy: Math.round(d * 100) / 100,
@@ -144,8 +155,8 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
 
   function commoditiesNear({center, radiusLy, maxAgeDays}) {
     if (!validPosition(center)) return []
-    return prep('commodities', `SELECT DISTINCT r.commodity FROM rows r JOIN markets m ON m.market_id = r.market_id
-      WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? ORDER BY r.commodity`)
+    return prep('commodities', `SELECT DISTINCT c.name AS commodity FROM rows r JOIN markets m ON m.market_id = r.market_id JOIN commodities c ON c.id = r.commodity_id
+      WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? ORDER BY c.name`)
       .all(now() - maxAgeDays * DAY, ...box(center, radiusLy)).map(r => r.commodity)
   }
 
@@ -212,6 +223,11 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     return prep('unresolved', 'SELECT DISTINCT system_name FROM markets WHERE x IS NULL AND system_name IS NOT NULL LIMIT ?').all(limit).map(r => r.system_name)
   }
 
+  function unresolvedSystemAddresses() {
+    return new Set(prep('unresolvedAddr', `SELECT DISTINCT s.system_address FROM markets m JOIN stations s ON s.market_id = m.market_id
+      WHERE m.x IS NULL AND s.system_address IS NOT NULL`).all().map(r => r.system_address))
+  }
+
   function getMeta(key) {
     const r = prep('metaGet', 'SELECT value FROM meta WHERE key = ?').get(key)
     return r ? JSON.parse(r.value) : undefined
@@ -263,7 +279,7 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
   }
 
   return {upsertSystem, upsertStation, upsertMarket, offersFor, commoditiesNear, stationsNear, addLane, lanesNear, addHeat, heatNear,
-    unresolvedSystemNames, getMeta, setMeta, status, prune, transaction, close: () => db.close(), dir, file}
+    unresolvedSystemNames, unresolvedSystemAddresses, getMeta, setMeta, status, prune, transaction, close: () => db.close(), dir, file}
 }
 
 module.exports = {openStore, resolveCacheDir, padFor}

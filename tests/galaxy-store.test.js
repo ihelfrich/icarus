@@ -70,3 +70,20 @@ test('a market seen before its system gains coordinates once the system arrives'
   assert.deepEqual(s.offersFor({commodity: 'gold', side: 'exports', center: [0, 0, 0], radiusLy: 50, maxAgeDays: 7}).map(o => o.coordinates), [[1, 0, 0]])
   assert.deepEqual(s.unresolvedSystemNames(10), [])
 })
+
+test('unresolved system addresses come from stations whose markets lack coordinates', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  s.upsertStation({marketId: 40, systemAddress: 555, stationType: 'Outpost'})
+  s.upsertMarket({marketId: 40, systemName: 'Far', stationName: 'F', stationType: 'Outpost', updatedAt: new Date(T).toISOString(), rows: []})
+  assert.deepEqual([...s.unresolvedSystemAddresses()], ['555'])
+  s.upsertSystem({systemAddress: 555, name: 'Far', position: [1, 2, 3]})
+  assert.deepEqual([...s.unresolvedSystemAddresses()], [])
+})
+
+test('a market dated in the future is rejected so it cannot pin itself forever', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  const row = [{commodity: 'gold', buyPrice: 5, sellPrice: 0, stock: 9, demand: 0}]
+  assert.equal(s.upsertMarket({marketId: 50, systemName: 'A', stationName: 'S', stationType: 'Outpost', updatedAt: '2564-06-21T09:12:42Z', rows: row}), false)
+  assert.equal(s.status().markets, 0)
+  assert.equal(s.upsertMarket({marketId: 50, systemName: 'A', stationName: 'S', stationType: 'Outpost', updatedAt: new Date(T + 3600000).toISOString(), rows: row}), true)
+})
