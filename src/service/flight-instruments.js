@@ -107,12 +107,14 @@ function createInstruments({now = Date.now} = {}) {
     else if (flags.docked) advice = say('idle', 'docked', 'Docked', 'Launch from the real controls. The deck is for the long haul.', '')
     else if (flags.supercruise) advice = say('ok', 'supercruise', 'Supercruise', next && next.name ? `Next: ${next.name}${next.remaining != null ? `, ${next.remaining} jumps left` : ''}. Point at it and press Jump.` : 'No target set. Plot a route on the galaxy map.', '')
     else advice = say('info', 'normal-space', 'Normal space', 'Throttle up and press Jump, or Supercruise, when clear.', '')
-    return {live, at: status ? status.timestamp : null,
+    return {live, at: status ? status.timestamp : null, gui: status && Number(status.GuiFocus) || 0,
       flags: {supercruise: flags.supercruise, hyperspace: flags.hyperspace, charging: flags.charging || flags.hyperdriveCharging, cooldown: flags.cooldown, massLocked: flags.massLocked,
         scooping: flags.scooping, overheating: flags.overheating, lowFuel: flags.lowFuel, docked: flags.docked, landingGear: flags.landingGear, cargoScoop: flags.cargoScoop, hardpoints: flags.hardpoints},
       fuel: {main: main == null ? null : round(main, 2), capacity, percent}, scoop, star, incoming, next, advice}
   }
-  return {event, status: setStatus, read}
+  // What the deck needs to decide whether a menu key is safe to send.
+  const flightState = () => ({live: !!status && (Number(status.Flags) || 0) !== 0, docked: flags.docked, landed: flags.landed, gui: status && Number(status.GuiFocus) || 0})
+  return {event, status: setStatus, read, flightState}
 }
 
 // Follows Status.json and the journals in the save folder. Only the newest three journals are read at start.
@@ -120,7 +122,7 @@ const WANTED = /"event":\s?"(Loadout|FSDTarget|StartJump|FSDJump|CarrierJump|Loc
 function createInstrumentReader(dir, {now = Date.now} = {}) {
   const inst = createInstruments({now}), files = new Map()
   let statusStamp = ''
-  return () => {
+  const read = () => {
     let names = []
     try { names = fs.readdirSync(dir).filter(n => /^Journal\..*\.log$/.test(n)).sort().slice(-3) } catch {}
     for (const name of names) {
@@ -144,6 +146,8 @@ function createInstrumentReader(dir, {now = Date.now} = {}) {
     } catch {}
     return inst.read()
   }
+  read.flightState = () => { read(); return inst.flightState() }
+  return read
 }
 
 module.exports = {decodeFlags, scoopMax, starInfo, createInstruments, createInstrumentReader}

@@ -120,3 +120,10 @@ test('the reader follows Status.json and the journal as the game appends to them
   assert.equal(read().star.name, 'Sol', 'a half-written status file keeps the last good reading')
   assert.equal(read().scoop.max, 0.342)
 })
+
+test('the open panel is reported, so the deck knows when a menu has focus', () => {
+  const {i, tick} = ship()
+  tick(5); i.status({...status(5, F.supercruise, 20), GuiFocus: 6})
+  assert.equal(i.read().gui, 6)
+  assert.deepEqual(i.flightState(), {live: true, docked: false, landed: false, gui: 6})
+})

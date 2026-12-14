@@ -89,3 +89,11 @@ test('the deck treats Elite under Wine as the game being in front', () => {
   for (const name of ['wine', 'Elite Dangerous', 'EliteDangerous64']) assert.ok(GAME_PATTERN.test(name), name)
   for (const name of ['Claude', 'Steam', 'Safari', 'Highball', 'Wineskin Winery']) assert.ok(!GAME_PATTERN.test(name), name)
 })
+
+test('the front window is read as app and title, with the app name alone as the fallback', async () => {
+  const {createFrontmost} = require('../src/service/flight-service')
+  const titled = createFrontmost({probe: async () => 'wine | Steam\n'})
+  assert.equal(await titled(), 'wine | Steam')
+  const bare = createFrontmost({probe: async () => '', run: async (cmd, args) => args[0] === 'front' ? 'ASN:0x0-0x1' : '"LSDisplayName"="wine"'})
+  assert.equal(await bare(), 'wine')
+})

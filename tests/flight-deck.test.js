@@ -123,3 +123,27 @@ test('a key already used on its own elsewhere in the file is refused, so nothing
   assert.deepEqual(r.skipped, {PitchUpButton: 'Key_J is already used'})
   assert.equal(r.xml, src)
 })
+
+test('with the window title known, Steam and other Wine windows are not the game', () => {
+  const {GAME_PATTERN} = require('../src/service/flight-deck')
+  assert.ok(GAME_PATTERN.test('wine | Elite - Dangerous (CLIENT)'))
+  assert.ok(GAME_PATTERN.test('wine'), 'title unknown: fall back to the app name')
+  for (const front of ['wine | Steam', 'wine | Friends List', 'wine | elite launcher', 'wine | ', 'Claude | Elite Dangerous notes', 'Safari | Elite - Dangerous (CLIENT) wiki'])
+    assert.ok(!GAME_PATTERN.test(front), front)
+})
+
+test('menu arrows are refused in flight with no menu open, since they share keys with the throttle', async () => {
+  let state = {live: true, docked: false, landed: false, gui: 0}
+  const sent = []
+  const keys = await resolveBindings(BINDS)
+  const d = createDeck({bindings: async () => ({YawLeftButton: keys.YawLeftButton, UI_Down: keys.YawLeftButton}), sender: {send: e => sent.push(e)}, frontmost: async () => 'wine | Elite - Dangerous (CLIENT)', flightState: () => state, setTimer: () => 0, clearTimer: () => {}})
+  d.arm()
+  await assert.rejects(d.press({action: 'UI_Up', phase: 'tap'}), e => e.status === 409 && /menu/i.test(e.message))
+  assert.equal(sent.length, 0)
+  await d.press({action: 'YawLeftButton', phase: 'tap'}); assert.equal(sent.length, 1, 'flying keys still work')
+  for (const ok of [{live: true, docked: true, gui: 0}, {live: true, docked: false, gui: 1}, {live: false, docked: false, gui: 0}, null]) {
+    state = ok; const before = sent.length
+    await d.press({action: 'UI_Down', phase: 'tap'}); assert.ok(sent.length > before, JSON.stringify(ok))
+    await d.press({action: 'UI_Down', phase: 'up'})
+  }
+})

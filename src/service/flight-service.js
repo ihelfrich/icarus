@@ -35,14 +35,22 @@ function createSender(binary) {
   }
 }
 
-// Name of the front application, cached for a second so held keys do not spawn a process per renewal.
-function createFrontmost(run = (cmd, args) => new Promise(resolve => execFile(cmd, args, {timeout: 1500}, (e, out) => resolve(e ? '' : out)))) {
+// The front window as "app | title" when the capture helper can read titles, else the app's name alone.
+// Cached for a second so held keys do not spawn a process per renewal.
+const execText = (cmd, args) => new Promise(resolve => execFile(cmd, args, {timeout: 1500}, (e, out) => resolve(e ? '' : out)))
+function createFrontmost({run = execText, viewBinary = path.join(__dirname, '..', '..', '..', 'bin', 'gameview'),
+  probe = () => fs.existsSync(viewBinary) ? execText(viewBinary, ['--front']) : Promise.resolve('')} = {}) {
   let at = 0, name = ''
   return async () => {
     if (Date.now() - at < 1000) return name
-    const asn = (await run('/usr/bin/lsappinfo', ['front'])).trim()
-    const info = asn ? await run('/usr/bin/lsappinfo', ['info', '-only', 'name', asn]) : ''
-    name = (/"LSDisplayName"="([^"]*)"/.exec(info) || [])[1] || ''; at = Date.now()
+    const titled = String(await probe() || '').trim()
+    if (titled.includes(' | ')) name = titled
+    else {
+      const asn = (await run('/usr/bin/lsappinfo', ['front'])).trim()
+      const info = asn ? await run('/usr/bin/lsappinfo', ['info', '-only', 'name', asn]) : ''
+      name = (/"LSDisplayName"="([^"]*)"/.exec(info) || [])[1] || ''
+    }
+    at = Date.now()
     return name
   }
 }
@@ -51,7 +59,7 @@ function createFlightService({deck, bindingsDir, instruments, view, binary = pat
   let sender = null, frontmost = null
   if (!deck) {
     sender = createSender(binary); frontmost = createFrontmost()
-    deck = createDeck({bindings: createBindingsReader(bindingsDir), sender, frontmost, ...(gamePattern ? {gamePattern} : {})})
+    deck = createDeck({bindings: createBindingsReader(bindingsDir), sender, frontmost, flightState: instruments && instruments.flightState ? instruments.flightState : null, ...(gamePattern ? {gamePattern} : {})})
   }
   const posts = {
     '/cockpit/flight/press': b => deck.press({action: b.action, phase: b.phase}),

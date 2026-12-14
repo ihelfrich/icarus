@@ -108,9 +108,10 @@ const HOLD_MS = 600, TAP_MS = 60, MAX_PER_SECOND = 30
 
 // The front application's name when the game has focus. Under Highball the game is a Wine process, and
 // macOS reports it simply as "wine".
-const GAME_PATTERN = /^wine$|elite.{0,3}dangerous/i
+// With the window title known the string is "app | title", and only the game client's own window counts.
+const GAME_PATTERN = /^(wine|elite.{0,3}dangerous(64)?( \(client\))?)$|^(wine|[^|]*elite[^|]*) \| elite.{0,3}dangerous( \(client\))?$/i
 
-function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, gamePattern = GAME_PATTERN}) {
+function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, gamePattern = GAME_PATTERN, flightState = null}) {
   let armedUntil = 0, recent = []
   const held = new Map() // action id -> {binding, timer}
   const armed = () => now() < armedUntil
@@ -131,6 +132,11 @@ function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTim
     const t = now(); recent = recent.filter(x => t - x < 1000)
     if (recent.length >= MAX_PER_SECOND) throw fail(429, 'Too many presses')
     recent.push(t)
+    // Menu keys double as flying keys (W and S are also the throttle), so in flight they need an open menu.
+    if (/^UI_/.test(action) && flightState) {
+      const f = flightState()
+      if (f && f.live && !f.docked && !f.landed && !f.gui) throw fail(409, 'No menu is open. Open a panel first: in flight these keys move the ship.')
+    }
     const b = (await bindings())[action]
     if (!b) throw fail(409, `${a.label} is not bound to a keyboard key in Elite`)
     if (held.has(action)) { // renewal of a hold: keep it down, push the release out

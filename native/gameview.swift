@@ -2,11 +2,13 @@
 // for the fly-by-wire deck. It reads the screen the way screen sharing does; it does not touch the game.
 //   Build: swiftc -O native/gameview.swift -o ../bin/gameview
 //   gameview --check                    prints "allowed" or "denied" (Screen Recording permission)
+//   gameview --front                    prints the focused window as "app | title"
 //   gameview --windows                  lists windows that might be the game
 //   gameview [--fps 5] [--width 960]    frames on stdout, each a 4-byte big-endian length then a JPEG;
 //                                       one status word per line on stderr: ok, nowindow, permission
 // It exits when its stdin closes, so it never outlives the service that started it.
 import Foundation
+import AppKit
 import ScreenCaptureKit
 import CoreGraphics
 import ImageIO
@@ -19,6 +21,15 @@ func option(_ name: String, _ fallback: Double) -> Double {
 }
 if args.contains("--check") { print(CGPreflightScreenCaptureAccess() ? "allowed" : "denied"); exit(0) }
 
+// --front prints "app | window title" for the window that has focus, so the deck can tell the game from
+// other Wine windows such as Steam. It prints nothing when the title cannot be read.
+if args.contains("--front") {
+    guard CGPreflightScreenCaptureAccess(), let app = NSWorkspace.shared.frontmostApplication else { exit(0) }
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    let front = list.first { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }
+    if let front { print("\(app.localizedName ?? "") | \(front[kCGWindowName as String] as? String ?? "")") }
+    exit(0)
+}
 // --windows lists candidate windows (app name, title, size), to see what the game calls itself.
 if args.contains("--windows") {
     Task {
