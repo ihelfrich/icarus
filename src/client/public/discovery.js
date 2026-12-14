@@ -94,9 +94,44 @@
   fetch(`${base}/discovery-log`, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject()).then(record).catch(() => { el('mine-summary').textContent = 'Your record is unavailable right now.' })
 
   // The naming-gap survey is the slow one, so it runs on its own and fills in when ready.
-  let gapTurn = 0, scope = 'reach'
+  let gapTurn = 0, scope = 'census'
+  const reachTag = s => s.reach === 'certain' ? make('span', 'good', 'Certainly within one jump') : s.reach === 'possible' ? make('span', '', `${s.nearestLy} to ${s.farthestLy} ly, may be one jump`) : make('span', '', `${s.nearestLy} to ${s.farthestLy} ly away`)
+  function nameButtons(names) {
+    const box = make('div', 'names')
+    for (const [i, name] of names.entries()) { if (i) box.append(make('span', 'more', 'or')); box.append(wireCopy(make('button', '', name), name, name)) }
+    return box
+  }
+  // The census: every unseen system within 100 ly, in the order to fly them.
+  async function census(mine) {
+    const status = el('gap-status')
+    status.textContent = 'Asking both databases for every system within 100 light years…'
+    const r = await fetch(`${base}/unseen-census`, {cache: 'no-store'}), out = await r.json()
+    if (mine !== gapTurn) return
+    if (!r.ok) throw Error(out.error || 'The census is unavailable')
+    status.textContent = `${out.unseen.toLocaleString('en-US')} systems within ${out.radiusLy} ly that neither database holds, beside ${out.known.toLocaleString('en-US')} known ones. ${out.certainOneJump} are certainly one jump from here. Listed in flying order, nearest first.`
+    const shown = out.run.slice(0, 120), all = make('li', 'loop cand'), allBody = make('div')
+    const copyAll = wireCopy(make('button', 'copy', 'Copy the whole run'), out.run.map(s => s.names.join(' or ')).join('\n'), 'Copy the whole run')
+    allBody.append(make('b', '', out.byMass.map(m => `${m.unseen} ${m.stars.toLowerCase()}`).join(', ')), copyAll)
+    all.append(make('div', 'rate'), allBody)
+    el('gaps').replaceChildren(all, ...shown.map(s => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', `Stop ${s.step}`), make('span', '', s.hopLy ? `about ${s.hopLy} ly on` : 'same cube'))
+      tags.append(make('span', '', s.stars), reachTag(s))
+      body.append(nameButtons(s.names), tags); li.append(rate, body); return li
+    }))
+    if (out.run.length > shown.length) el('gaps').append(make('li', 'empty', `${out.run.length - shown.length} more in the copied run.`))
+    el('longshots').replaceChildren(...out.longShots.map(l => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', `${l.known} known`), make('span', '', 'in this cube'))
+      tags.append(make('span', '', l.stars), reachTag(l)); body.append(nameButtons(l.names), tags); li.append(rate, body); return li
+    }))
+    el('longshot-block').hidden = false
+    el('gap-notice').textContent = out.notice
+  }
   async function gaps() {
     const mine = ++gapTurn, status = el('gap-status')
+    el('longshot-block').hidden = true
+    if (scope === 'census') { status.dataset.kind = ''; el('gaps').replaceChildren(); try { await census(mine) } catch (e) { if (mine === gapTurn) { status.textContent = e.message; status.dataset.kind = 'bad' } } return }
     status.textContent = 'Surveying the cubes around you. This takes up to a minute…'; status.dataset.kind = ''; el('gaps').replaceChildren()
     try {
       const r = await fetch(`${base}/boxel-survey?radius=${radius}&scope=${scope}`, {cache: 'no-store'}), out = await r.json()

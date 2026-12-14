@@ -36,10 +36,15 @@
   <h2 id="h-gaps">Systems no database has seen</h2>
   <p class="lede">The game numbers the systems in each cube of space from 0. When a cube's highest known system is number 91, numbers 0 to 90 exist too. The names below are missing from both public databases, so no commander running a companion tool has ever entered them. Where a cube carries two names, each missing system has one of the two, so try both in the galaxy map.</p>
   <div class="controls">
-    <div class="seg" role="group" aria-label="Which cubes to survey"><button type="button" data-scope="reach" aria-pressed="true">One jump for certain</button><button type="button" data-scope="sunlike" aria-pressed="false">Sun-like stars</button><button type="button" data-scope="massive" aria-pressed="false">Massive and exotic</button></div>
+    <div class="seg" role="group" aria-label="Which cubes to survey"><button type="button" data-scope="census" aria-pressed="true">Everything within 100 ly</button><button type="button" data-scope="sunlike" aria-pressed="false">Sun-like stars</button><button type="button" data-scope="massive" aria-pressed="false">Massive and exotic</button></div>
   </div>
   <p class="status" id="gap-status" role="status" aria-live="polite">Surveying the cubes around you. This takes up to a minute…</p>
   <ol class="loops" id="gaps"></ol>
+  <div id="longshot-block" hidden>
+    <h3>Long shots</h3>
+    <p class="lede">The next number after the highest one known in each cube. If the galaxy map finds the name, the system is real and unrecorded. If it finds nothing, the cube is fully counted.</p>
+    <ol class="loops" id="longshots"></ol>
+  </div>
   <p class="notice" id="gap-notice"></p>
 </section>
 <section aria-labelledby="h-stars">
