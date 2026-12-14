@@ -124,3 +124,26 @@ test('the hauler plan names an affordable cargo ship and sizes loops to it', asy
     assert.equal((await fetch(s.base + '/cockpit/hauler?ship=deathstar')).status, 400)
   } finally { await s.close(); svc.stop() }
 })
+
+test('the colony plan lists claimable systems near the anchor and what a depot still needs', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'galaxy-colony-'))
+  const asked = []
+  const colony = {claims: [{system: 'New Home', claimedAt: '2026-12-01T10:05:00Z', beaconDeployedAt: null, portDeadline: '2026-12-29T10:05:00.000Z'}],
+    depots: [{marketId: 99, station: 'Ship', system: 'New Home', position: [1, 0, 0], progressPct: 25, complete: false, failed: false, requiredTonnes: 1000, remainingTonnes: 600, updatedAt: '2026-12-03T09:01:00Z',
+      resources: [{id: 'steel', name: 'Steel', required: 1000, provided: 400, remaining: 600, payment: 5000}]}]}
+  const svc = createGalaxyService({dir, journeyReader: () => ({position: [0, 0, 0], system: 'Sol'}), walletReader: () => ({credits: 128589564}), colonyReader: () => colony,
+    candidateFinder: async anchor => { asked.push(anchor); return {anchor, count: 2, results: [
+      {name: 'Empty One', distance: 4, x: 4, y: 0, z: 0, population: 0, needs_permit: false, body_count: 3, bodies: [{type: 'Star', subtype: 'G (White-Yellow) Star', is_main_star: true}, {type: 'Planet', subtype: 'Water world'}, {type: 'Planet', subtype: 'Icy body'}]},
+      {name: 'Empty Two', distance: 9, x: 9, y: 0, z: 0, population: 0, needs_permit: false, body_count: 1, bodies: [{type: 'Star', subtype: 'L (Brown dwarf) Star', is_main_star: true}]}]} },
+    startListener: fakeListener().start, backfillLookup: null})
+  const s = await serve(svc)
+  try {
+    const plan = await (await fetch(s.base + '/cockpit/colony')).json()
+    assert.equal(plan.anchor, 'Sol'); assert.deepEqual(asked, ['Sol']); assert.equal(plan.rules.claimRangeLy, 15)
+    assert.deepEqual(plan.candidates.map(c => c.name), ['Empty One', 'Empty Two']); assert.deepEqual(plan.candidates[0].highlights, ['Water world'])
+    assert.equal(plan.ship.id, 'type9'); assert.equal(plan.claims[0].system, 'New Home')
+    assert.equal(plan.depots[0].plan.trips, 1); assert.equal(plan.depots[0].plan.items[0].id, 'steel'); assert.equal(plan.depots[0].plan.items[0].seller, null, 'no market data in this store')
+    await fetch(s.base + '/cockpit/colony?anchor=Achenar&ship=type8'); assert.equal(asked[1], 'Achenar')
+    assert.equal((await fetch(s.base + '/cockpit/colony?ship=deathstar')).status, 400)
+  } finally { await s.close(); svc.stop() }
+})

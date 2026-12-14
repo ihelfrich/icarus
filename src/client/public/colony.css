@@ -1,0 +1,13 @@
+.rules{margin:0;padding-left:18px;color:#ffd9a0;max-width:80ch}.rules li{margin:3px 0}
+#anchor-form{align-items:center}#anchor-form label{font-size:12px;text-transform:uppercase;letter-spacing:.15em}
+#anchor-form input{font:inherit;color:var(--pale);background:#1f0f04;border:1px solid #6b3a10;padding:8px 10px;min-height:40px;flex:1 1 220px;min-width:0}
+#anchor-form button{font:inherit;color:var(--amber);background:#1f0f04;border:1px solid #6b3a10;padding:8px 12px;min-height:40px;cursor:pointer}
+#anchor-form button[type=submit]{background:var(--amber);color:var(--ink);border-color:var(--amber)}
+.cand{grid-template-columns:150px 1fr}.cand .rate strong{font-size:20px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tags span{border:1px solid #6b3a10;padding:1px 7px;font-size:12px}.tags .good{border-color:var(--green);color:var(--green)}
+.empty{border:1px dashed #6b3a10;padding:12px;color:#ffd9a0;max-width:80ch}
+.depot{border:1px solid #6b3a10;border-left:4px solid var(--amber);background:#1a0c03cc;padding:12px;margin-bottom:10px}
+.depot h3{margin:0 0 4px;color:var(--pale);font-size:17px}.depot progress{width:100%;height:10px;accent-color:rgb(250,150,0)}
+.needs{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}.needs th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.15em;opacity:.7;font-weight:500}
+.needs td,.needs th{padding:4px 8px 4px 0;border-bottom:1px dashed #6b3a10;vertical-align:top}.needs td.n{text-align:right;color:var(--pale)}.needs .warn{color:var(--red)}
+.wrap{overflow-x:auto}

@@ -9,7 +9,9 @@ const LANE_HALF_LIFE = 14 * DAY, LANE_MIN_WEIGHT = 0.05, LANE_MAX_ROWS = 200000,
 const LANES_AREA_SQL = 'SELECT * FROM lanes WHERE (fx BETWEEN ? AND ? AND fy BETWEEN ? AND ? AND fz BETWEEN ? AND ?) OR (tx BETWEEN ? AND ? AND ty BETWEEN ? AND ? AND tz BETWEEN ? AND ?)'
 const LANES_TOP_SQL = 'SELECT * FROM lanes ORDER BY weight DESC'
 const MARKET_MAX_AGE = 90 * DAY, HEAT_MAX_AGE = 7 * DAY
-const CARRIER_MIN_ID = 3700000000
+// Fleet carriers hold market ids from 3.70 billion (3.717 billion was the highest seen in Dec 2026). Stations built
+// by colonisation and on-foot settlements start at 3.79 billion and are ordinary markets.
+const CARRIER_MIN_ID = 3700000000, CARRIER_MAX_ID = 3750000000
 const CELL = 10
 
 const LARGE_TYPES = new Set(['coriolis', 'orbis', 'ocellus', 'bernal', 'asteroidbase', 'megaship', 'fleetcarrier', 'craterport', 'crateroutpost',
@@ -37,7 +39,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const AREA_OFFERS_SQL = `SELECT c.name AS commodity, m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z,
   r.buy, r.sell, r.stock, r.demand, s.pad, s.arrival_ls, s.name AS st_name
   FROM markets m CROSS JOIN rows r ON r.market_id = m.market_id JOIN commodities c ON c.id = r.commodity_id LEFT JOIN stations s ON s.market_id = m.market_id
-  WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})`
+  WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID} OR m.market_id >= ${CARRIER_MAX_ID})`
 const box = (c, r) => [c[0] - r, c[0] + r, c[1] - r, c[1] + r, c[2] - r, c[2] + r]
 
 function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3, laneMaxRows = LANE_MAX_ROWS} = {}) {
@@ -156,7 +158,7 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3, la
     const imports = side === 'imports'
     const sql = `SELECT m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z, r.buy, r.sell, r.stock, r.demand, s.pad, s.arrival_ls, s.name AS st_name
       FROM rows r JOIN markets m ON m.market_id = r.market_id LEFT JOIN stations s ON s.market_id = m.market_id
-      WHERE r.commodity_id = ? AND m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})
+      WHERE r.commodity_id = ? AND m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID} OR m.market_id >= ${CARRIER_MAX_ID})
       AND ${imports ? 'r.sell > 0 AND r.demand > 0' : 'r.buy > 0 AND r.stock > 0'} ORDER BY ${imports ? 'r.sell DESC' : 'r.buy ASC'}, m.market_id`
     const it = prep('offers:' + side, sql).iterate(commodityId(String(commodity).toLowerCase()), now() - maxAgeDays * DAY, ...box(center, radiusLy), includeCarriers ? 1 : 0)
     const out = []
@@ -210,7 +212,7 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3, la
     const out = []
     for (const [r, p] of withinSphere(it, center, radiusLy)) {
       out.push({name: r.station_name, system: r.system_name, position: p, pad: r.pad ?? padFor(null, r.station_type), type: r.station_type, economy: r.economy || null,
-        updatedAt: new Date(r.updated_at).toISOString(), carrier: r.market_id >= CARRIER_MIN_ID})
+        updatedAt: new Date(r.updated_at).toISOString(), carrier: r.market_id >= CARRIER_MIN_ID && r.market_id < CARRIER_MAX_ID})
       if (out.length >= limit) break
     }
     return out

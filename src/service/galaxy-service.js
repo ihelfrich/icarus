@@ -12,7 +12,7 @@ const AGE_OPTIONS = new Set([1, 3, 7, 30, 90])
 const clamp = (lo, hi, v) => Math.max(lo, Math.min(hi, v))
 const fail = (status, message) => Object.assign(new Error(message), {status})
 
-function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletReader = null, bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, routePlanner = require('./spansh-routes').createPlanner(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
+function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletReader = null, colonyReader = null, candidateFinder = require('./colony').createCandidateFinder(), bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, routePlanner = require('./spansh-routes').createPlanner(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
   const store = openStore({dir})
   const live = createLiveFeed({})
   const listener = startListener({store, live, normalize, paused: store.getMeta('feed.paused') === true, log})
@@ -102,6 +102,23 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletRead
       notice: 'Reported prices, not guaranteed profit. Jump range and time are estimates for a fit with no engineering. Confirm prices, stock, demand and pads in Elite.'}
   }
 
+  // Systems that can be claimed from the anchor (the commander's system unless one is named), plus every
+  // construction depot in the journal with the nearest seller for each good it still needs.
+  async function colony(q) {
+    const {RULES, rankCandidates, haulPlan} = require('./colony'), {recommend, fitFor} = require('./hauler')
+    const wallet = walletReader ? walletReader() : null, credits = wallet && Number.isFinite(wallet.credits) ? wallet.credits : null
+    const wanted = q.get('ship'), ship = wanted ? fitFor(wanted) : recommend({credits: credits ?? 0}).pick || fitFor('type6')
+    if (!ship) throw fail(400, 'Choose a known cargo ship')
+    const journey = journeyReader ? journeyReader() : {}, anchor = q.get('anchor') || journey.system
+    if (!anchor) throw fail(409, 'No recorded system; name a populated system to claim from')
+    const found = await candidateFinder(anchor)
+    const candidates = rankCandidates(found.results, {stationsNear: a => store.stationsNear(a)}).slice(0, 40)
+    const state = colonyReader ? colonyReader() : {claims: [], depots: []}
+    const depots = state.depots.map(d => ({...d, plan: haulPlan(d, {cargo: ship.cargo, pad: ship.pad, offersFor: a => store.offersFor(a)})}))
+    return {rules: RULES, anchor: found.anchor, inRange: found.count, candidates, ship, credits, claims: state.claims, depots,
+      notice: 'Body counts are what explorers have reported, so a system may hold more than is listed. Build slots are only shown in the game, in the system map. Confirm the claim price with the colonisation contact.'}
+  }
+
   const arrivalBrief = journeyReader ? createBrief({journeyReader, bodiesLookup, store}) : async () => { throw fail(503, 'Journal unavailable') }
 
   // The commander's lifetime travel record. Paths are sent as bare coordinates; the newest systems win when
@@ -126,6 +143,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletRead
     '/cockpit/galaxy-layers': layers,
     '/cockpit/galaxy-trades': trades,
     '/cockpit/hauler': hauler,
+    '/cockpit/colony': colony,
     '/cockpit/arrival-brief': () => arrivalBrief(),
     '/cockpit/travel-history': travels,
     '/cockpit/spansh-route': spanshRoute,

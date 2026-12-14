@@ -251,7 +251,7 @@ if (DEVELOPMENT) {
     res.end()
   }
   let galaxy = null
-  try { galaxy = require('./galaxy-service').createGalaxyService({walletReader: () => { try { return {credits: JSON.parse(fs.readFileSync(path.join(LOG_DIR, 'Status.json'), 'utf8')).Balance} } catch { return null } }, journeyReader, bodiesLookup: edsmBodiesLookup, travelReader: require('./travel-history').createTravelReader(LOG_DIR), log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
+  try { galaxy = require('./galaxy-service').createGalaxyService({colonyReader: require('./colony').createColonyReader(LOG_DIR), walletReader: () => { try { return {credits: JSON.parse(fs.readFileSync(path.join(LOG_DIR, 'Status.json'), 'utf8')).Balance} } catch { return null } }, journeyReader, bodiesLookup: edsmBodiesLookup, travelReader: require('./travel-history').createTravelReader(LOG_DIR), log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
   const galaxyHandler = galaxy ? galaxy.handler : (req, res, next) => next()
   const flight = require('./flight-service').createFlightService({view: require('./flight-view').createView(), instruments: require('./flight-instruments').createInstrumentReader(LOG_DIR), bindingsDir: process.env.ELITE_BINDINGS_DIR || path.join(require('./elite-options').liveOptionsDir({fallback: path.dirname(bindingsDir)}), 'Bindings')})
   const shutdown = () => { try { flight.stop(); if (galaxy) galaxy.stop() } finally { process.exit(0) } }

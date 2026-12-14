@@ -28,3 +28,4 @@ h2{margin:26px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.22e
 .notice{margin-top:14px;font-size:12px;opacity:.8;max-width:80ch}
 button:focus-visible,input:focus-visible{outline:2px solid var(--pale);outline-offset:2px}
 @media (max-width:640px){.loop{grid-template-columns:1fr}.rate{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}h1{font-size:21px}}
+.desk{display:flex;gap:6px;margin-top:10px}.desk a{color:var(--amber);border:1px solid #6b3a10;padding:6px 12px;text-decoration:none}.desk a[aria-current]{background:var(--amber);color:var(--ink);border-color:var(--amber)}

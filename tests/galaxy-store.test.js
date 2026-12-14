@@ -178,3 +178,17 @@ test('lanes stay bounded and are read through indexes, never a full scan per req
   assert.doesNotMatch(top, /SCAN lanes(?! USING)|TEMP B-TREE/, top)
   db.close(); s.close()
 })
+
+test('a station built by colonisation has a high market id but is not a fleet carrier', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  s.upsertSystem({systemAddress: 1, name: 'Alpha', position: [0, 0, 0]})
+  const row = [{commodity: 'gold', buyPrice: 0, sellPrice: 9500, stock: 0, demand: 100}]
+  s.upsertMarket({marketId: 4384357379, systemName: 'Alpha', stationName: 'Barnard Survey', stationType: 'AsteroidBase', updatedAt: new Date(T).toISOString(), rows: row})
+  s.upsertMarket({marketId: 3789600000, systemName: 'Alpha', stationName: 'Surface Port', stationType: 'Planetary Outpost', updatedAt: new Date(T).toISOString(), rows: row})
+  s.upsertMarket({marketId: 3716532992, systemName: 'Alpha', stationName: 'K7Q-B2X', stationType: 'FleetCarrier', updatedAt: new Date(T).toISOString(), rows: row})
+  const q = {center: [0, 0, 0], radiusLy: 50, maxAgeDays: 7}
+  assert.deepEqual(s.offersFor({...q, commodity: 'gold', side: 'imports'}).map(o => o.station).sort(), ['Barnard Survey', 'Surface Port'])
+  assert.equal(s.offersByCommodity(q).get('gold').imports.length, 2)
+  assert.deepEqual(s.stationsNear(q).map(x => [x.name, x.carrier]).sort(), [['Barnard Survey', false], ['K7Q-B2X', true], ['Surface Port', false]])
+  s.close()
+})
