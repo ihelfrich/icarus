@@ -28,12 +28,16 @@ function rankTradeCorridors(imports, exports, cargo, requiredPad = 1, rank = 'gr
       pairs.push({seller, buyer, spread, tonnes, fillPct, limitingSide, gross: spread * tonnes, capital: seller.price * tonnes, returnPct: 100 * spread / seller.price, betweenLy, originToSellerLy, directPathLy, olderQuoteAt})
     }
   }
+  pairs.sort(pairOrder(rank))
+  return {pairs: pairs.slice(0, 30), candidatePairs: pairs.length, truncated: pairs.length > 30, rank, minFillPct}
+}
+
+function pairOrder(rank) {
   const metric = rank === 'return' ? (a, b) => b.returnPct - a.returnPct
     : rank === 'distance' ? (a, b) => (a.directPathLy ?? Infinity) - (b.directPathLy ?? Infinity)
     : rank === 'freshness' ? (a, b) => (Date.parse(b.olderQuoteAt || '') || 0) - (Date.parse(a.olderQuoteAt || '') || 0)
     : (a, b) => b.gross - a.gross
-  pairs.sort((a, b) => metric(a, b) || b.gross - a.gross || a.betweenLy - b.betweenLy)
-  return {pairs: pairs.slice(0, 30), candidatePairs: pairs.length, truncated: pairs.length > 30, rank, minFillPct}
+  return (a, b) => metric(a, b) || b.gross - a.gross || a.betweenLy - b.betweenLy
 }
 
-module.exports = {rankTradeCorridors}
+module.exports = {rankTradeCorridors, pairOrder}

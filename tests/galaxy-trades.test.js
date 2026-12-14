@@ -1,0 +1,34 @@
+const test = require('node:test'), assert = require('node:assert/strict')
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path')
+const {openStore} = require('../src/service/galaxy-store')
+const {bestTrades} = require('../src/service/galaxy-trades')
+const T = Date.parse('2026-12-13T00:00:00Z'), iso = new Date(T).toISOString()
+
+function seeded() {
+  const s = openStore({dir: fs.mkdtempSync(path.join(os.tmpdir(), 'gt-')), now: () => T})
+  s.upsertSystem({systemAddress: 1, name: 'Alpha', position: [0, 0, 0]})
+  s.upsertSystem({systemAddress: 2, name: 'Beta', position: [10, 0, 0]})
+  s.upsertStation({marketId: 1, systemAddress: 1, stationType: 'Coriolis'})
+  s.upsertStation({marketId: 2, systemAddress: 2, stationType: 'Coriolis'})
+  s.upsertMarket({marketId: 1, systemName: 'Alpha', stationName: 'A', stationType: 'Coriolis', updatedAt: iso, rows: [
+    {commodity: 'gold', buyPrice: 9000, sellPrice: 0, stock: 500, demand: 0},
+    {commodity: 'tea', buyPrice: 100, sellPrice: 0, stock: 500, demand: 0}]})
+  s.upsertMarket({marketId: 2, systemName: 'Beta', stationName: 'B', stationType: 'Coriolis', updatedAt: iso, rows: [
+    {commodity: 'gold', buyPrice: 0, sellPrice: 9600, stock: 0, demand: 500},
+    {commodity: 'tea', buyPrice: 0, sellPrice: 300, stock: 0, demand: 500}]})
+  return s
+}
+
+test('ranks trades across commodities and tags each pair with its commodity', () => {
+  const r = bestTrades(seeded(), {center: [0, 0, 0], radiusLy: 50, cargo: 100, pad: 2})
+  assert.deepEqual(r.pairs.map(p => [p.commodity, p.gross]), [['gold', 60000], ['tea', 20000]])
+  assert.equal(r.pairs[0].seller.station, 'A')
+  assert.equal(r.pairs[0].buyer.station, 'B')
+  assert.deepEqual(r.commodities, ['gold', 'tea'])
+})
+
+test('return lens reorders, limit truncates, bad cargo is a 400', () => {
+  const r = bestTrades(seeded(), {center: [0, 0, 0], radiusLy: 50, cargo: 100, pad: 2, rank: 'return', limit: 1})
+  assert.deepEqual(r.pairs.map(p => p.commodity), ['tea'])
+  assert.throws(() => bestTrades(seeded(), {center: [0, 0, 0], radiusLy: 50, cargo: 0, pad: 2}), e => e.status === 400)
+})
