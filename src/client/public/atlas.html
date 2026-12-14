@@ -7,6 +7,7 @@
 <script src="/atlas-skin.js"></script>
 <script src="/touch-scale.js"></script>
 <script src="/atlas-galaxy.js" defer></script>
+<script src="/atlas-flight.js" defer></script>
 <script src="/atlas.js" defer></script>
 </head>
 <body>
@@ -60,12 +61,20 @@
           <div class="readout-actions"><button type="button" id="readout-copy" disabled>Copy for Elite ↗</button><button type="button" id="readout-ship" disabled>Find ship ⌖</button></div>
           <span id="readout-action-status" class="readout-action-status" role="status"></span>
         </div>
+        <aside class="brief" id="brief" hidden aria-live="polite" aria-label="Arrival brief">
+          <button type="button" id="brief-close" class="brief-close" aria-label="Close the brief">×</button>
+          <span class="readout-kicker" id="brief-kicker">ARRIVAL BRIEF</span>
+          <strong id="brief-system">—</strong>
+          <div id="brief-body"></div>
+          <small id="brief-note"></small>
+        </aside>
         <div class="map-controls" role="group" aria-label="Zoom and fit">
           <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
           <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
           <button type="button" id="fit">Fit</button>
           <button type="button" id="zoomBubble" aria-label="Show 2,000 light years around the center">2k ly</button>
           <button type="button" id="zoomGalaxy" aria-label="Show the whole galaxy">Galaxy</button>
+          <button type="button" id="briefOpen" aria-label="Show or hide the brief for this system">Brief</button>
         </div>
         <div id="empty" class="empty" hidden><strong>No coordinates yet</strong><p>Enter the game to record your location. Plot a route in Elite to see its upcoming legs here.</p></div>
         <div class="field-foot" id="scale"></div>
@@ -88,6 +97,7 @@
         <label><input type="checkbox" id="layerStations" checked><i class="key stations"></i>Stations</label>
         <label><input type="checkbox" id="stationEconomy">By economy</label>
         <label><input type="checkbox" id="layerTrades" checked><i class="key trades"></i>Best trades</label>
+        <label><input type="checkbox" id="followShip" checked>Follow ship</label>
       </div>
     </section>
     <aside class="systems" aria-label="System details">

@@ -6,12 +6,13 @@ const {createLiveFeed} = require('./galaxy-live')
 const {runTrades} = require('./galaxy-trades-worker')
 const {normalize} = require('./eddn-normalize')
 const {startEddnListener} = require('./eddn-listener')
+const {createBrief} = require('./arrival-brief')
 
 const AGE_OPTIONS = new Set([1, 3, 7, 30, 90])
 const clamp = (lo, hi, v) => Math.max(lo, Math.min(hi, v))
 const fail = (status, message) => Object.assign(new Error(message), {status})
 
-function createGalaxyService({dir = resolveCacheDir(), journeyReader, startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
+function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLookup = require('./edsm-bodies').createLookup(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
   const store = openStore({dir})
   const live = createLiveFeed({})
   const listener = startListener({store, live, normalize, paused: store.getMeta('feed.paused') === true, log})
@@ -82,12 +83,15 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, startListe
     return {...result, center: c, maxAgeDays: days, notice: 'Reported prices, not guaranteed profit. Confirm prices, stock, demand, pads and legality in Elite.'}
   }
 
+  const arrivalBrief = journeyReader ? createBrief({journeyReader, bodiesLookup, store}) : async () => { throw fail(503, 'Journal unavailable') }
+
   const routes = {
     '/cockpit/galaxy-status': () => status(),
     '/cockpit/galaxy-density': density,
     '/cockpit/galaxy-live': q => live.since(Number(q.get('since')) || 0, 500),
     '/cockpit/galaxy-layers': layers,
     '/cockpit/galaxy-trades': trades,
+    '/cockpit/arrival-brief': () => arrivalBrief(),
   }
 
   function readBody(req) {

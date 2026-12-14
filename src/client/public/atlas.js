@@ -19,7 +19,7 @@ let nearby=[],nearbyOrigin='',nearbyBusy=false,nearbyReport=null,manualOrigin=nu
 let quickAction='journey';
 let points=[], frame=0, fitPending=true, view={cx:0,cy:0,s:1,center3:[0,0,0],yaw:.55,pitch:.31,depth:100}, timed=null, layout='';
 const pointers=new Map();
-let galaxy=null;
+let galaxy=null,flight=null;
 const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
 // Camera bands by scale (px per ly): local keeps today's perspective; regional and galaxy views are orthographic.
 // Bands are measured from the last fitted scale, so a long fitted route still renders exactly as before.
@@ -295,6 +295,7 @@ function update(d){
  renderList();drawSoon();
  renderReadout();
  updateBeacon();
+ flight?.onData(d);
 }
 const remotePath=name=>endpoint.startsWith('/api/')?`/api/${name}`:`/cockpit/${name}`;
 function updateBeacon(){
@@ -593,6 +594,8 @@ new ResizeObserver(()=>{
 window.addEventListener('pagehide',()=>clearTimeout(timed));
 window.addEventListener('pageshow',event=>{if(event.persisted)poll();});
 if(window.AtlasGalaxy){try{galaxy=window.AtlasGalaxy({el,set,put,format,reportAge,screen,drawSoon,remotePath,copySystemName,bands:bandWeights,view:()=>view,plane:()=>plane,size:()=>[w,h],data:()=>data,holdView:()=>{fitPending=false;},touch:endpoint.startsWith('/api/')});}catch(e){console.error('Galaxy layer unavailable',e);}}
+// In the local band a jump refits the view around the new position; zoomed out, the view pans to the ship.
+if(window.AtlasFlight){try{flight=window.AtlasFlight({el,set,format,reportAge,remotePath,data:()=>data,follow:p=>{if(bandWeights().local>.6){fitPending=true;drawSoon();}else galaxy?.follow(p);}});}catch(e){console.error('Flight layer unavailable',e);}}
 const inboundScout=new URLSearchParams(location.search).get('scout');
 if(inboundScout&&inboundScout.trim().length<=100&&!/[\x00-\x1f]/.test(inboundScout)){
  el('scout-name').value=inboundScout.trim();document.querySelector('.scout').open=true;

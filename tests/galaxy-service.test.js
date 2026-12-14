@@ -66,3 +66,18 @@ test('a paused feed stays paused across a restart', () => {
   assert.equal(listener.paused, true)
   second.stop()
 })
+
+test('arrival brief is served for the journal system from injected body reports', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-'))
+  const svc = createGalaxyService({dir, journeyReader: () => ({position: [0, 0, 0], system: 'Sol', fuel: {main: 8, capacity: 16}}), startListener: fakeListener().start, backfillLookup: null,
+    bodiesLookup: async name => ({known: true, reportedBodyCount: 2, bodies: [{name, isStar: true, class: 'G (White-Yellow) Star', distanceLs: 0}, {name: name + ' 3', isStar: false, class: 'Earth-like world', distanceLs: 500}]})})
+  const s = await serve(svc)
+  try {
+    const r = await fetch(s.base + '/cockpit/arrival-brief')
+    assert.equal(r.status, 200)
+    const brief = await r.json()
+    assert.equal(brief.system, 'Sol')
+    assert.equal(brief.star.scoopable, true)
+    assert.deepEqual(brief.bodies.worth.map(b => b.short), ['3'])
+  } finally { await s.close(); svc.stop && svc.stop() }
+})

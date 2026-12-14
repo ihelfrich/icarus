@@ -243,6 +243,16 @@ function lookAt(p, radiusLy) {
   v.s = Math.max(.001, Math.min(240, Math.min(w, h) / 2 / radiusLy));
   api.holdView(); scheduleLayers(); api.drawSoon();
 }
+// Keep the current zoom and move the view onto p. Used when the ship jumps; does nothing while the commander
+// has centered the galaxy layers on a system of their own choosing.
+function follow(p) {
+  if (galaxyCenter) return false;
+  const v = api.view(), plane = api.plane();
+  if (plane === '3d') { v.center3 = p.slice(); v.cx = 0; v.cy = 0; }
+  else { const [a, b] = plane === 'xz' ? [0, 2] : plane === 'xy' ? [0, 1] : [1, 2]; v.cx = p[a]; v.cy = p[b]; }
+  api.holdView(); scheduleLayers(); api.drawSoon();
+  return true;
+}
 async function centerOn() {
   const name = el('gcenter-name').value.trim();
   if (!name) { put('gcenter-status', 'Enter a system name.'); return; }
@@ -381,5 +391,5 @@ for (const id of ['layerDensity', 'layerLanes', 'layerHeat', 'layerStations', 's
 refreshStatus(); setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
 pollLive();
 
-return {drawBackground, drawLayers, afterDraw, hasDensity: () => Boolean(meta) && layer('layerDensity') && api.plane() !== 'xy' && api.plane() !== 'yz'};
+return {drawBackground, drawLayers, afterDraw, follow, hasDensity: () => Boolean(meta) && layer('layerDensity') && api.plane() !== 'xy' && api.plane() !== 'yz'};
 };
