@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>First discovery · Elite Cockpit</title>
+<link rel="stylesheet" href="/hauler.css">
+<link rel="stylesheet" href="/discovery.css">
+<script src="/discovery.js" defer></script>
+</head>
+<body>
+<header>
+  <div><p class="eyebrow">Cartography</p><h1>First discovery finder</h1></div>
+  <div class="wallet"><span>Searching from</span><strong id="from">…</strong></div>
+</header>
+<nav class="desk"><a href="/hauler.html">Hauler</a><a href="/colony.html">Colony</a><a href="/exobio.html">Exobiology</a><a href="/discovery.html" aria-current="page">First discovery</a></nav>
+<p class="status" id="status" role="status" aria-live="polite">Looking for systems nobody has scanned. This takes about 20 seconds…</p>
+<section aria-labelledby="h-how">
+  <h2 id="h-how">How your name gets on a world</h2>
+  <ul class="rules">
+    <li>Scan a body nobody has scanned and its map entry reads "first discovered by" with your name, for good. Map it with probes for "first mapped", and step onto it for "first footfall".</li>
+    <li>The tags only register when you sell the data at a station. If the ship is destroyed first, the data is gone.</li>
+    <li>You cannot rename a planet. The tag is the permanent mark.</li>
+  </ul>
+</section>
+<section aria-labelledby="h-near">
+  <h2 id="h-near">Untouched systems near you</h2>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Search radius"><button type="button" data-radius="30" aria-pressed="false">30 ly</button><button type="button" data-radius="60" aria-pressed="true">60 ly</button><button type="button" data-radius="100" aria-pressed="false">100 ly</button></div>
+  </div>
+  <p class="lede" id="summary"></p>
+  <ol class="loops" id="candidates"></ol>
+</section>
+<section aria-labelledby="h-far">
+  <h2 id="h-far">Where the least is scanned</h2>
+  <p class="lede" id="far-summary"></p>
+  <ol class="loops" id="regions"></ol>
+  <p class="notice" id="notice"></p>
+</section>
+</body>
+</html>
