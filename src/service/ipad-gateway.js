@@ -101,9 +101,9 @@ const files = new Map([
 const session = crypto.randomBytes(32).toString('hex')
 // Paired devices are remembered across restarts; see touch-trust.js.
 const os = require('node:os')
-const {createTrust, privateAddress, deviceLabel} = require('./touch-trust')
+const {createTrust, privateAddress, deviceLabel, localHostName} = require('./touch-trust')
 const trust = createTrust({file: process.env.ELITE_TOUCH_TRUST_FILE || path.join(os.homedir(), 'Library/Application Support/Elite Cockpit/trusted-devices.json')})
-const localName = `${os.hostname().split('.')[0].toLowerCase()}.local`
+const localName = localHostName()
 // The panel answers on the address the app gave it, on this Mac's network name, and on any other private
 // address the Mac holds (a cable or hotspot link).
 const ownHosts = () => new Set([host, localName, ...Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && privateAddress(i.address)).map(i => i.address)].map(h => `${h}:${port}`))

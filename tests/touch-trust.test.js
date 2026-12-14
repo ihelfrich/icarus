@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http'), {spawn} = require('node:child_process')
-const {createTrust, privateAddress, deviceLabel} = require('../src/service/touch-trust')
+const {createTrust, privateAddress, deviceLabel, localHostName} = require('../src/service/touch-trust')
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'touch-trust-')), 'trusted-devices.json')
 
 test('a paired device is remembered on disk by a hash, never by its secret', () => {
@@ -59,7 +59,7 @@ test('a device paired once is still paired after the panel restarts with a new c
     assert.equal((await get(port, '/touch.css', {Cookie: device})).statusCode, 200, 'the remembered device needs no new scan')
     assert.equal((await get(port, '/touch.css', {Cookie: 'elite_device=' + 'f'.repeat(64)})).statusCode, 401)
     assert.equal((await get(port, '/pair/' + 'a'.repeat(64))).statusCode, 401, 'the old pairing code is dead')
-    const name = `${os.hostname().split('.')[0].toLowerCase()}.local:${port}`
+    const name = `${localHostName()}:${port}`
     assert.equal((await get(port, '/touch.css', {Cookie: device, Host: name})).statusCode, 200, "the Mac's own network name is accepted")
     assert.equal((await get(port, '/touch.css', {Cookie: device, Host: 'evil.example:' + port})).statusCode, 403)
     const stay = await get(port, '/stay-paired', {Cookie: device})
@@ -70,4 +70,10 @@ test('a device paired once is still paired after the panel restarts with a new c
     assert.equal((await get(port, '/adopt/' + code, {Host: name})).statusCode, 401, 'a code works once')
     assert.equal((await get(port, '/stay-paired')).statusCode, 401)
   } finally { g.kill('SIGKILL') }
+})
+
+test("the Mac's network name comes from the system, with Node's host name as the fallback", () => {
+  assert.equal(localHostName({run: () => 'Ians-MacBook-Pro\n'}), 'ians-macbook-pro.local')
+  assert.equal(localHostName({run: () => { throw Error('no scutil') }, fallback: () => 'Studio.lan'}), 'studio.local')
+  assert.equal(localHostName({run: () => 'bad name;rm', fallback: () => 'mac.search.chart'}), 'mac.local')
 })

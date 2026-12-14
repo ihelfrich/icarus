@@ -43,4 +43,12 @@ function deviceLabel(agent) {
   return /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Macintosh/.test(a) ? 'Mac or iPad' : 'Device'
 }
 
-module.exports = {createTrust, privateAddress, deviceLabel}
+// The name other devices on the network find this Mac by. Node's own host name can be a router-assigned one.
+function localHostName({run = () => require('node:child_process').execFileSync('/usr/sbin/scutil', ['--get', 'LocalHostName'], {encoding: 'utf8', timeout: 2000}), fallback = () => require('node:os').hostname()} = {}) {
+  let name = ''
+  try { name = String(run()).trim() } catch {}
+  if (!/^[a-z0-9-]{1,63}$/i.test(name)) name = String(fallback()).split('.')[0]
+  return `${name.toLowerCase()}.local`
+}
+
+module.exports = {createTrust, privateAddress, deviceLabel, localHostName}
