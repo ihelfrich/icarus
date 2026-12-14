@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Exobiology · Elite Cockpit</title>
+<link rel="stylesheet" href="/hauler.css">
+<link rel="stylesheet" href="/exobio.css">
+<script src="/exobio.js" defer></script>
+</head>
+<body>
+<header>
+  <div><p class="eyebrow">Field desk</p><h1>Exobiology planner</h1></div>
+  <div class="wallet"><span>Planning from</span><strong id="from">…</strong></div>
+</header>
+<nav class="desk"><a href="/hauler.html">Hauler</a><a href="/colony.html">Colony</a><a href="/exobio.html" aria-current="page">Exobiology</a></nav>
+<p class="status" id="status" role="status" aria-live="polite">Looking for reported life near your ship…</p>
+<section aria-labelledby="h-where">
+  <h2 id="h-where">Where to land next</h2>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Search radius"><button type="button" data-radius="30" aria-pressed="false">30 ly</button><button type="button" data-radius="60" aria-pressed="true">60 ly</button><button type="button" data-radius="100" aria-pressed="false">100 ly</button><button type="button" data-radius="200" aria-pressed="false">200 ly</button></div>
+  </div>
+  <p class="lede" id="summary"></p>
+  <ol class="loops" id="systems"></ol>
+  <p class="notice" id="notice"></p>
+</section>
+</body>
+</html>

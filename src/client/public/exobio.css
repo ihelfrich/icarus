@@ -1,0 +1,12 @@
+/* Exobiology planner: additions to the trade desk sheet. */
+.body{display:grid;gap:2px;padding:8px 0;border-top:1px solid #6b3a1066}
+.body:first-child{border-top:0;padding-top:0}
+.body b{color:var(--pale);font-size:15px}
+.body .where{font-size:12px;opacity:.85}
+.life{margin:2px 0 0;padding:0;list-style:none;display:grid;gap:2px}
+.life li{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.life li span:last-child{color:var(--pale);white-space:nowrap;font-variant-numeric:tabular-nums}
+.life li.known::before{content:"Reported";font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--green);margin-right:8px;align-self:center}
+.life li.known span:first-child{flex:1}
+.life li.guess span:first-child{opacity:.9}
+.range{font-size:12px;opacity:.85}
