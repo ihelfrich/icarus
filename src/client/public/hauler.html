@@ -20,7 +20,6 @@
   <button type="button" data-view="loops" aria-pressed="false">Best loops</button>
   <button type="button" data-view="ship" aria-pressed="false">Choose ship</button>
 </nav>
-<p class="status" id="status" role="status" aria-live="polite">Reading your wallet and the price book…</p>
 <section class="view" data-view-panel="now" aria-labelledby="h-now">
   <h2 id="h-now">Right now</h2>
   <p class="lede" id="now-ship">Reading your ship…</p>
@@ -37,6 +36,7 @@
 </section>
 <section class="view" data-view-panel="loops" aria-labelledby="h-loops" hidden>
   <h2 id="h-loops">Best loops</h2>
+  <p class="status" id="status" role="status" aria-live="polite">Reading your wallet and the price book…</p>
   <div class="flying"><p class="lede" id="cash"></p><button type="button" class="copy wide" id="change-ship">Change ship</button></div>
   <div class="controls">
     <div class="seg" role="group" aria-label="Where to look"><button type="button" data-where="bubble" aria-pressed="true">In the Bubble</button><button type="button" data-where="here" aria-pressed="false">Around my ship</button></div>
