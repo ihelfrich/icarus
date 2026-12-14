@@ -35,6 +35,7 @@ const routes = new Map([
   ['/api/galaxy-trades', '/cockpit/galaxy-trades'],
   ['/api/hauler', '/cockpit/hauler'],
   ['/api/colony', '/cockpit/colony'],
+  ['/api/exobio', '/cockpit/exobio'],
   ['/api/arrival-brief', '/cockpit/arrival-brief'],
   ['/api/travel-history', '/cockpit/travel-history'],
   ['/api/spansh-route', '/cockpit/spansh-route'],
@@ -50,8 +51,12 @@ const files = new Map([
   ['/colony.html', ['colony.html', 'text/html; charset=utf-8']],
   ['/colony.css', ['colony.css', 'text/css; charset=utf-8']],
   ['/colony.js', ['colony.js', 'application/javascript; charset=utf-8']],
+  ['/exobio.html', ['exobio.html', 'text/html; charset=utf-8']],
+  ['/exobio.css', ['exobio.css', 'text/css; charset=utf-8']],
+  ['/exobio.js', ['exobio.js', 'application/javascript; charset=utf-8']],
   ['/touch.js', ['touch.js', 'application/javascript; charset=utf-8']],
   ['/touch-scale.js', ['touch-scale.js', 'application/javascript; charset=utf-8']],
+  ['/touch-role.js', ['touch-role.js', 'application/javascript; charset=utf-8']],
   ['/atlas.html', ['atlas.html', 'text/html; charset=utf-8']],
   ['/atlas.css', ['atlas.css', 'text/css; charset=utf-8']],
   ['/atlas.js', ['atlas.js', 'application/javascript; charset=utf-8']],
@@ -94,6 +99,16 @@ const files = new Map([
   ['/controls.js', ['controls.js', 'application/javascript; charset=utf-8']]
 ])
 const session = crypto.randomBytes(32).toString('hex')
+// Paired devices are remembered across restarts; see touch-trust.js.
+const os = require('node:os')
+const {createTrust, privateAddress, deviceLabel} = require('./touch-trust')
+const trust = createTrust({file: process.env.ELITE_TOUCH_TRUST_FILE || path.join(os.homedir(), 'Library/Application Support/Elite Cockpit/trusted-devices.json')})
+const localName = `${os.hostname().split('.')[0].toLowerCase()}.local`
+// The panel answers on the address the app gave it, on this Mac's network name, and on any other private
+// address the Mac holds (a cable or hotspot link).
+const ownHosts = () => new Set([host, localName, ...Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && privateAddress(i.address)).map(i => i.address)].map(h => `${h}:${port}`))
+const adoptions = new Map()
+const pairCookies = agent => [`elite_touch=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=21600`, `elite_device=${trust.issue(deviceLabel(agent))}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`]
 function equal(a, b) {
   const left = Buffer.from(String(a))
   const right = Buffer.from(String(b))
@@ -106,7 +121,7 @@ function headers(res) {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 }
-const galaxyParams = {'/api/hauler': ['ship', 'where', 'days', 'owned', 'radius'], '/api/colony': ['anchor', 'ship'], '/api/galaxy-status': [], '/api/flight/status': [], '/api/flight/instruments': [], '/api/arrival-brief': [], '/api/travel-history': [], '/api/spansh-route': ['type', 'from', 'to', 'range', 'efficiency', 'radius', 'min'], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
+const galaxyParams = {'/api/hauler': ['ship', 'where', 'days', 'owned', 'radius'], '/api/colony': ['anchor', 'ship'], '/api/exobio': ['radius'], '/api/galaxy-status': [], '/api/flight/status': [], '/api/flight/instruments': [], '/api/arrival-brief': [], '/api/travel-history': [], '/api/spansh-route': ['type', 'from', 'to', 'range', 'efficiency', 'radius', 'min'], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
 function galaxyQuery(pathname, params) { const pairs = galaxyParams[pathname].filter(k => params.has(k)).map(k => [k, params.get(k) || '']); return pairs.length ? '?' + new URLSearchParams(pairs).toString() : '' }
 function deny(res, status) { res.writeHead(status); res.end(status === 401 ? 'Pair this iPad from Elite Cockpit.' : 'Unavailable') }
 async function serve(req, res, token) {
@@ -117,21 +132,38 @@ async function serve(req, res, token) {
   const flightPost = req.method === 'POST' && (pathname === '/api/flight/press' || pathname === '/api/flight/disarm')
   if (req.method !== 'GET' && !flightPost) return deny(res, 405)
   if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' || pathname in galaxyParams || pathname === '/atlas.html' || pathname === '/api/edsm' || pathname === '/api/neighborhood' ? 500 : 200)) return deny(res, 405)
-  const expectedHost = `${host}:${port}`
-  if (req.headers.host !== expectedHost) return deny(res, 403)
+  if (!privateAddress(req.socket.remoteAddress)) return deny(res, 403)
+  const expectedHost = String(req.headers.host || '').toLowerCase()
+  if (!ownHosts().has(expectedHost)) return deny(res, 403)
   const origin = req.headers.origin
-  if (origin && origin !== `http://${expectedHost}`) return deny(res, 403)
+  if (origin && origin.toLowerCase() !== `http://${expectedHost}`) return deny(res, 403)
   if (pathname === '/health') {
     if (!equal(req.headers['x-elite-touch-health'] || '', token)) return deny(res, 401)
     res.writeHead(200, {'Content-Type':'text/plain'}); return res.end('ready')
   }
   if (pathname.startsWith('/pair/')) {
     if (!equal(pathname.slice(6), token)) return deny(res, 401)
-    res.writeHead(302, {Location:'/', 'Set-Cookie':`elite_touch=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=21600`})
+    res.writeHead(302, {Location:'/', 'Set-Cookie': pairCookies(req.headers['user-agent'])})
+    return res.end()
+  }
+  // A one-time code carries a paired device over to this Mac's network name, where it gets its own cookie.
+  if (pathname.startsWith('/adopt/')) {
+    const code = pathname.slice(7), expires = adoptions.get(code)
+    adoptions.delete(code)
+    if (!expires || expires < Date.now()) return deny(res, 401)
+    res.writeHead(302, {Location:'/', 'Set-Cookie': pairCookies(req.headers['user-agent'])})
     return res.end()
   }
   const cookies = String(req.headers.cookie || '').split(';').map(x => x.trim())
-  if (!cookies.some(x => x.startsWith('elite_touch=') && equal(x.slice(12), session))) return deny(res, 401)
+  const paired = cookies.some(x => x.startsWith('elite_touch=') && equal(x.slice(12), session)) || cookies.some(x => x.startsWith('elite_device=') && trust.check(x.slice(13)))
+  if (!paired) return deny(res, 401)
+  if (pathname === '/stay-paired') {
+    for (const [k, t] of adoptions) if (t < Date.now()) adoptions.delete(k)
+    if (adoptions.size > 20) return deny(res, 503)
+    const code = crypto.randomBytes(24).toString('hex')
+    adoptions.set(code, Date.now() + 60000)
+    res.writeHead(302, {Location: `http://${localName}:${port}/adopt/${code}`}); return res.end()
+  }
   if (flightPost) {
     if (!req.headers.origin || !String(req.headers['content-type'] || '').startsWith('application/json')) return deny(res, 403)
     try {
@@ -170,7 +202,7 @@ async function serve(req, res, token) {
     try {
       const params = new URL(req.url, `http://${expectedHost}`).searchParams
       const query = pathname in galaxyParams ? galaxyQuery(pathname, params) : ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/neighborhood' ? `?${new URLSearchParams([['radius',params.get('radius') || '20'],...(params.has('name') ? [['name',params.get('name') || '']] : [])]).toString()}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : pathname === '/api/edsm-route' ? `?${new URLSearchParams(params).toString()}` : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' ? `?${new URLSearchParams([...['system','commodity','side','radius','days','volume','cargo','pad',...(pathname === '/api/trade-corridors' ? ['rank','fill'] : [])].map(k=>[k,params.get(k)||(k === 'rank' ? 'gross' : k === 'fill' ? '0' : '')])]).toString()}` : ''
-      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(pathname === '/api/neighborhood' ? 20000 : ['/api/edsm','/api/edsm-bodies','/api/nearest-port','/api/edsm-route','/api/trade-scout','/api/trade-corridors','/api/galaxy-layers','/api/galaxy-trades','/api/arrival-brief'].includes(pathname) ? 13000 : pathname === '/api/spansh-route' ? 60000 : 3000), headers:{Accept:'application/json'}})
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(pathname === '/api/neighborhood' ? 20000 : ['/api/edsm','/api/edsm-bodies','/api/nearest-port','/api/edsm-route','/api/trade-scout','/api/trade-corridors','/api/galaxy-layers','/api/galaxy-trades','/api/arrival-brief'].includes(pathname) ? 13000 : pathname === '/api/exobio' ? 45000 : pathname === '/api/spansh-route' ? 60000 : 3000), headers:{Accept:'application/json'}})
       if (!response.ok) throw Error('upstream')
       const length = Number(response.headers.get('content-length'))
       if (length > 2_000_000) throw Error('large')
@@ -188,7 +220,8 @@ async function start() {
   if (!/^[a-f0-9]{64}$/i.test(token)) process.exit(2)
   const server = http.createServer((req, res) => { serve(req, res, token).catch(() => deny(res, 503)) })
   server.on('error', error => { console.error(`iPad touch gateway unavailable: ${error.code || 'listen error'}`); process.exit(1) })
-  server.listen(port, host, () => console.log('iPad touch gateway ready'))
+  // Listening on every interface lets a cable or hotspot link reach the panel; serve() refuses anything that is not a private address.
+  server.listen(port, host.startsWith('127.') ? host : '0.0.0.0', () => console.log('iPad touch gateway ready'))
   process.on('SIGTERM', () => server.close())
 }
 start()
