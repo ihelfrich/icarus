@@ -24,12 +24,17 @@
   </ul>
 </section>
 <section aria-labelledby="h-near">
-  <h2 id="h-near">Untouched systems near you</h2>
+  <h2 id="h-near">Targets near you</h2>
   <div class="controls">
     <div class="seg" role="group" aria-label="Search radius"><button type="button" data-radius="30" aria-pressed="false">30 ly</button><button type="button" data-radius="60" aria-pressed="true">60 ly</button><button type="button" data-radius="100" aria-pressed="false">100 ly</button></div>
   </div>
   <p class="lede" id="summary"></p>
-  <ol class="loops" id="candidates"></ol>
+  <h3>Planets counted and never scanned</h3>
+  <p class="lede" id="partial-summary"></p>
+  <ol class="loops" id="partial"></ol>
+  <h3>Never surveyed</h3>
+  <p class="lede" id="open-summary"></p>
+  <ol class="loops" id="open"></ol>
 </section>
 <section aria-labelledby="h-far">
   <h2 id="h-far">Where the least is scanned</h2>

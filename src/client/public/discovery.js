@@ -15,21 +15,27 @@
     return b
   }
 
+  function card(c) {
+    const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div')
+    rate.append(make('strong', '', c.kind === 'partial' ? `${c.unscanned} unscanned` : `${c.distanceLy} ly`), make('span', '', c.kind === 'partial' ? `of ${c.bodyCount} bodies` : jumps(c.jumps)))
+    const head = make('div'); head.append(make('b', '', c.name), copyButton(c.name)); body.append(head)
+    const tags = make('div', 'tags')
+    if (c.kind === 'partial') tags.append(make('span', '', `${c.distanceLy} ly`), make('span', '', jumps(c.jumps)))
+    tags.append(make('span', '', c.star || 'Star not on record'))
+    if (c.kind === 'unsurveyed') tags.append(make('span', c.odds.level === 'good' || c.odds.level === 'notable' ? 'good' : c.odds.level === 'low' ? 'low' : '', c.odds.text))
+    body.append(tags); li.append(rate, body); return li
+  }
+
   function near(out) {
-    const list = el('candidates'); list.replaceChildren()
-    el('summary').textContent = out.candidates.length
-      ? `${out.candidates.length} of the ${out.checked.toLocaleString('en-US')} known systems within ${out.radiusLy} light years have no scan on record beyond the arrival star.${out.truncated ? ' The area holds more systems than one search covers, so the outer edge is not listed.' : ''}`
-      : `All ${out.checked.toLocaleString('en-US')} known systems within ${out.radiusLy} light years have scans on record. Look at the regions below.`
-    for (const c of out.candidates) {
-      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div')
-      rate.append(make('strong', '', `${c.distanceLy} ly`), make('span', '', jumps(c.jumps)))
-      const head = make('div'); head.append(make('b', '', c.name), copyButton(c.name)); body.append(head)
-      const tags = make('div', 'tags')
-      tags.append(make('span', c.kind === 'unscanned' ? 'good' : '', c.kind === 'unscanned' ? 'Nothing on record' : 'Only the arrival star on record, so planets are unclaimed or there are none'))
-      if (c.star) tags.append(make('span', '', c.star))
-      tags.append(make('span', c.odds.level === 'good' || c.odds.level === 'notable' ? 'good' : c.odds.level === 'low' ? 'low' : '', c.odds.text))
-      body.append(tags); li.append(rate, body); list.append(li)
-    }
+    const partial = out.candidates.filter(c => c.kind === 'partial'), open = out.candidates.filter(c => c.kind === 'unsurveyed'), n = out.counts, num = v => v.toLocaleString('en-US')
+    el('summary').textContent = `Of the ${num(out.checked)} known systems within ${out.radiusLy} light years, ${num(n.surveyed)} are fully or partly surveyed and ${num(n.loneStars)} are lone stars with nothing to find. Those are left out.${out.truncated ? ' The area holds more systems than one search covers, so the outer edge is not listed.' : ''}`
+    el('partial-summary').textContent = partial.length
+      ? `${num(n.partial)} systems where someone counted the bodies and left without scanning them all. The planets are known to be there. Nearest first${n.partial > partial.length ? `, first ${partial.length} shown` : ''}.`
+      : 'No system in range has a body count on record with bodies still unscanned.'
+    el('open-summary').textContent = open.length
+      ? `${num(n.unsurveyed)} systems where nobody recorded a body count. Each may hold planets or may be a lone star. Likeliest stars first${n.unsurveyed > open.length ? `, first ${open.length} shown` : ''}.`
+      : 'Every system in range has a body count on record.'
+    el('partial').replaceChildren(...partial.map(card)); el('open').replaceChildren(...open.map(card))
   }
 
   function far(out) {
@@ -55,7 +61,7 @@
       if (mine !== turn) return
       if (!r.ok) throw Error(out.error || 'The finder is unavailable')
       el('from').textContent = out.system; near(out); far(out)
-      say(`${out.candidates.length} untouched system${out.candidates.length === 1 ? '' : 's'} nearby, ${out.regions.length} regions sampled.`)
+      say(`${out.counts.partial} systems with known unscanned bodies and ${out.counts.unsurveyed} unsurveyed systems nearby.`)
     } catch (e) { if (mine === turn) say(e.message, true) }
   }
   for (const b of document.querySelectorAll('[data-radius]')) b.addEventListener('click', () => { radius = Number(b.dataset.radius); for (const x of document.querySelectorAll('[data-radius]')) x.setAttribute('aria-pressed', String(x === b)); load() })

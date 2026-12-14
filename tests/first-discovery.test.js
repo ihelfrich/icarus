@@ -4,12 +4,15 @@ const {classify, odds, pickCandidates, probePoints, createFinder} = require('../
 const star = subtype => ({type: 'Star', subtype})
 const sys = (name, distance, bodies, extra = {}) => ({name, distance, x: distance, y: 0, z: 0, bodies, ...(bodies ? {body_count: bodies.length} : {}), ...extra})
 
-test('a system is unscanned with no bodies on record and star-only with just its star', () => {
-  assert.equal(classify(sys('A', 1, undefined)), 'unscanned'); assert.equal(classify(sys('A', 1, [])), 'unscanned')
-  assert.equal(classify(sys('B', 1, [star('K (Yellow-Orange) Star')])), 'star-only')
-  assert.equal(classify(sys('C', 1, [star('G'), {type: 'Planet', subtype: 'Icy body'}])), null)
-  assert.equal(classify(sys('D', 1, [star('M'), star('M')])), null, 'two bodies means someone scanned further')
-  assert.equal(classify(sys('E', 1, [star('M')], {body_count: 9})), null, 'a full count with a short list is a scanned system')
+test('a system is a target only when planets may be waiting: a lone star and a finished survey are not', () => {
+  const planet = {type: 'Planet', subtype: 'Icy body'}
+  assert.equal(classify(sys('A', 1, undefined)), 'unsurveyed'); assert.equal(classify(sys('A', 1, [])), 'unsurveyed')
+  assert.equal(classify(sys('B', 1, [star('K (Yellow-Orange) Star')], {body_count: undefined})), 'unsurveyed', 'the star is known and nobody recorded a full count')
+  assert.equal(classify(sys('L', 1, [star('K (Yellow-Orange) Star')], {body_count: 1})), null, 'a full count of one is a lone star')
+  assert.equal(classify(sys('P', 1, [star('M')], {body_count: 9})), 'partial', 'the count says nine bodies and only the star is scanned')
+  assert.equal(classify(sys('Q', 1, [star('M'), planet, planet], {body_count: 15})), 'partial')
+  assert.equal(classify(sys('C', 1, [star('G'), planet], {body_count: 2})), null, 'every body is on record')
+  assert.equal(classify(sys('D', 1, [star('M'), planet], {body_count: undefined})), null, 'someone scanned planets here already')
   assert.equal(classify(sys('F', 1, undefined, {population: 1000})), null)
 })
 
@@ -19,14 +22,18 @@ test('the odds follow the star, as a rule of thumb', () => {
   assert.equal(odds('Neutron Star').level, 'notable'); assert.equal(odds(null).level, 'unknown')
 })
 
-test('candidates keep only untouched systems, best odds and nearest first, with the jumps to reach them', () => {
+test('candidates lead with systems known to hold unscanned bodies, then the unsurveyed, nearest first', () => {
   const list = pickCandidates([
-    sys('Scanned', 2, [star('G (White-Yellow) Star'), {type: 'Planet', subtype: 'Icy body'}]),
-    sys('Dwarf', 5, [star('L (Brown dwarf) Star')]), sys('Sun', 120, [star('G (White-Yellow) Star')]), sys('Blank', 60, undefined), sys('Red', 8, [star('M (Red dwarf) Star')]),
+    sys('Done', 2, [star('G (White-Yellow) Star'), {type: 'Planet', subtype: 'Icy body'}]),
+    sys('Lone', 3, [star('G (White-Yellow) Star')]),
+    sys('Dwarf', 5, [star('L (Brown dwarf) Star')], {body_count: undefined}), sys('Sun', 120, [star('G (White-Yellow) Star')], {body_count: undefined}), sys('Blank', 60, undefined),
+    sys('Nine', 70, [star('M (Red dwarf) Star')], {body_count: 9}), sys('Big', 90, [star('G (White-Yellow) Star'), {type: 'Planet', subtype: 'Icy body'}], {body_count: 21}),
   ], {jumpRange: 55})
-  assert.deepEqual(list.map(c => c.name), ['Sun', 'Blank', 'Red', 'Dwarf'])
-  assert.deepEqual(list.map(c => c.jumps), [3, 2, 1, 1]); assert.deepEqual(list.map(c => c.kind), ['star-only', 'unscanned', 'star-only', 'star-only'])
-  assert.equal(list[1].star, null); assert.equal(list[0].odds.level, 'good')
+  assert.deepEqual(list.map(c => c.name), ['Nine', 'Big', 'Sun', 'Blank', 'Dwarf'])
+  assert.deepEqual(list.map(c => c.kind), ['partial', 'partial', 'unsurveyed', 'unsurveyed', 'unsurveyed'])
+  assert.deepEqual(list.map(c => c.jumps), [2, 2, 3, 2, 1])
+  assert.deepEqual([list[0].bodyCount, list[0].unscanned, list[1].bodyCount, list[1].unscanned, list[2].unscanned], [9, 8, 21, 19, null])
+  assert.equal(list[3].star, null); assert.equal(list[2].odds.level, 'good')
 })
 
 test('probes ring the ship in the galactic plane at two distances', () => {
@@ -45,12 +52,13 @@ test('the finder pages the nearby systems, samples the ring and ranks regions by
       return {ok: true, json: async () => ({count: 2, results: page})}
     }
     const far = body.reference_coords.z > 1500   // one probe: mostly untouched
-    const results = far ? [sys('Far Target', 3, undefined), sys('Far Two', 5, [star('K (Yellow-Orange) Star')]), sys('Far Three', 7, [star('G'), star('M')])] : [sys('Busy', 3, [star('G'), star('M')]), sys('Busy Two', 4, [star('G'), star('M')])]
+    const results = far ? [sys('Far Target', 3, undefined), sys('Far Two', 5, [star('K (Yellow-Orange) Star')], {body_count: 6}), sys('Far Three', 7, [star('G'), star('M')])] : [sys('Busy', 3, [star('G'), star('M')]), sys('Busy Two', 4, [star('G'), star('M')])]
     return {ok: true, json: async () => ({count: far ? 3 : 40, results})}
   }
   const find = createFinder({fetchImpl, sleep: async () => {}})
   const out = await find({system: 'Home', position: [0, 0, 1000], radiusLy: 60, jumpRange: 50})
   assert.deepEqual(out.candidates.map(c => c.name), ['Near Blank']); assert.equal(out.checked, 2)
+  assert.deepEqual(out.counts, {partial: 0, unsurveyed: 1, loneStars: 0, surveyed: 1})
   assert.equal(calls[0].reference_system, 'Home'); assert.equal(calls[0].filters.distance.max, '60'); assert.equal(calls[0].size, 500)
   assert.equal(out.regions.length, 16)
   const best = out.regions[0]

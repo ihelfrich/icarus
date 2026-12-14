@@ -6,13 +6,17 @@ const SEARCH = 'https://spansh.co.uk/api/systems/search', AGENT = 'EliteCockpit/
 const fail = (status, message) => Object.assign(new Error(message), {status})
 const round1 = v => Math.round(v * 10) / 10
 
-// 'unscanned': known by name only. 'star-only': someone arrived, and only the arrival star was recorded.
-function classify(s) {
-  if (!s || s.population > 0) return null
-  const bodies = Array.isArray(s.bodies) ? s.bodies : [], count = Math.max(Number(s.body_count) || 0, bodies.length)
-  if (count === 0) return 'unscanned'
-  return count === 1 && (!bodies.length || bodies[0].type === 'Star') ? 'star-only' : null
+// Spansh's body_count is the full count a discovery scan reported; it is absent when nobody recorded one.
+// 'partial': the count is on record and exceeds the bodies scanned, so unscanned bodies are known to exist.
+// 'unsurveyed': no count on record and at most the arrival star scanned. A count of one is a lone star: nothing to find.
+function survey(s) {
+  if (!s || s.population > 0) return {kind: null, state: 'populated'}
+  const listed = Array.isArray(s.bodies) ? s.bodies.length : 0, count = Number.isFinite(s.body_count) && s.body_count > 0 ? s.body_count : null
+  if (count === null) return listed <= 1 ? {kind: 'unsurveyed', listed, count} : {kind: null, state: 'surveyed'}
+  if (count === 1) return {kind: null, state: 'loneStar'}
+  return listed < count ? {kind: 'partial', listed, count} : {kind: null, state: 'surveyed'}
 }
+const classify = s => survey(s).kind
 
 // A rule of thumb from the arrival star: warm main-sequence stars most often carry terraformable and living worlds.
 function odds(subtype) {
@@ -27,13 +31,14 @@ function odds(subtype) {
 function pickCandidates(results, {jumpRange} = {}) {
   const out = []
   for (const s of results || []) {
-    const kind = classify(s)
-    if (!kind) continue
+    const v = survey(s)
+    if (!v.kind) continue
     const star = (s.bodies || []).find(b => b.type === 'Star')?.subtype || null, o = odds(star)
-    out.push({name: s.name, kind, distanceLy: round1(s.distance), jumps: jumpRange > 0 ? Math.max(1, Math.ceil(s.distance / jumpRange)) : null, star, odds: o,
-      position: [s.x, s.y, s.z], updatedAt: s.updated_at || null})
+    out.push({name: s.name, kind: v.kind, bodyCount: v.count, unscanned: v.count ? v.count - v.listed : null, distanceLy: round1(s.distance),
+      jumps: jumpRange > 0 ? Math.max(1, Math.ceil(s.distance / jumpRange)) : null, star, odds: o, position: [s.x, s.y, s.z], updatedAt: s.updated_at || null})
   }
-  return out.sort((a, b) => b.odds.rank - a.odds.rank || a.distanceLy - b.distanceLy)
+  const tier = c => c.kind === 'partial' ? 0 : 1
+  return out.sort((a, b) => tier(a) - tier(b) || (tier(a) ? b.odds.rank - a.odds.rank : 0) || a.distanceLy - b.distanceLy)
 }
 
 const COMPASS = ['toward the core', 'core and east', 'east', 'rim and east', 'toward the rim', 'rim and west', 'west', 'core and west']
@@ -81,8 +86,11 @@ function createFinder({fetchImpl = fetch, now = () => Date.now(), sleep = ms => 
         untouchedPct: r.results.length ? Math.round(100 * untouched.length / r.results.length) : null, target: target ? target.name : null, targetUntouched: !!untouched[0]})
     }
     regions.sort((a, b) => (b.untouchedPct ?? -1) - (a.untouchedPct ?? -1) || a.known - b.known || a.distanceLy - b.distanceLy)
-    const data = {system, radiusLy, jumpRange, checked: near.length, known: total, truncated: total > near.length, candidates: pickCandidates(near, {jumpRange}).slice(0, 60), regions, checkedAt: new Date(now()).toISOString(),
-      notice: 'These are systems with no scan on public record. A commander flying without a companion tool leaves no record, so the game has the last word: an undiscovered body shows no "first discovered by" line in the system map. Sell your data at a station to claim the tag.'}
+    const picked = pickCandidates(near, {jumpRange}), counts = {partial: 0, unsurveyed: 0, loneStars: 0, surveyed: 0}
+    for (const n of near) { const v = survey(n); if (v.kind) counts[v.kind]++; else if (v.state === 'loneStar') counts.loneStars++; else if (v.state === 'surveyed') counts.surveyed++ }
+    const data = {system, radiusLy, jumpRange, checked: near.length, known: total, truncated: total > near.length, counts,
+      candidates: [...picked.filter(c => c.kind === 'partial').slice(0, 40), ...picked.filter(c => c.kind === 'unsurveyed').slice(0, 40)], regions, checkedAt: new Date(now()).toISOString(),
+      notice: 'These are systems with unscanned bodies or no survey on public record. A commander flying without a companion tool leaves no record, so the game has the last word: an undiscovered body shows no "first discovered by" line in the system map. Sell your data at a station to claim the tag.'}
     cache.set(key, {at: now(), data}); if (cache.size > 30) cache.delete(cache.keys().next().value)
     return data
   }
