@@ -107,3 +107,6 @@ body.map-focus .mast,body.map-focus .telemetry,body.map-focus .route-insight,bod
 .gplan-stop em{font-style:normal;font-size:11px;color:#afc9d2}
 .gplan-stop .bodies{grid-column:2/-1;font-size:11px;color:#afc9d2}
 .gplan-stop.neutron strong{color:var(--violet)}
+.gplan-stop.next{box-shadow:inset 3px 0 0 var(--copper);background:#ffffff10}
+.gplan-behind{margin:0 0 4px;font:11px ui-monospace,monospace;color:#afc9d2}
+.route-plan .corridor-actions{flex-wrap:wrap}

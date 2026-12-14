@@ -24,7 +24,7 @@ let layers = null, layersKey = '', layersBusy = false, layersTimer = 0;
 let trades = [], selectedTrade = null, tradesBusy = false;
 let galaxyCenter = null, galaxyCenterName = '';
 let travels = null;
-let planned = null, planBusy = false, selectedStop = null;
+let planned = null, planBusy = false, selectedStop = null, planReached = -1, planSystem;
 let status = null;
 
 // ---------- bands and geometry ----------
@@ -229,43 +229,80 @@ async function planRoute() {
   try {
     const r = await fetch(`${api.remotePath('spansh-route')}?${q}`, {cache: 'no-store', signal: AbortSignal.timeout(65000)});
     const body = await r.json(); if (!r.ok) throw Error(body.error || 'Route planning unavailable');
-    planned = body; selectedStop = null; el('gplan-clear').disabled = false; renderPlan();
-    const pts = planned.stops.map(s => s.position), mid = [0, 1, 2].map(i => (Math.min(...pts.map(p => p[i])) + Math.max(...pts.map(p => p[i]))) / 2);
-    lookAt(mid, Math.max(30, Math.max(...pts.map(p => Math.hypot(...p.map((v, i) => v - mid[i])))) * 1.25));
+    planned = body; selectedStop = null; planReached = -1; planReached = planProgress().at; savePlan(); renderPlan(); showPlan();
   } catch (e) { put('gplan-status', e.name === 'TimeoutError' ? 'Spansh did not answer in time. Try again.' : e.message); }
   finally { planBusy = false; el('gplan-load').disabled = false; }
 }
+const PLAN_KEY = 'atlas.plan';
+function savePlan() { try { if (planned) localStorage.setItem(PLAN_KEY, JSON.stringify({plan: planned, reached: planReached})); else localStorage.removeItem(PLAN_KEY); } catch {} }
+function planProgress() { return window.AtlasPlan.progress(planned.stops, api.data().system, planReached); }
+// The journal moved the ship: remember the furthest stop reached and refresh the list.
+function syncPlan() {
+  planSystem = api.data().system || null;
+  if (!planned) return;
+  const p = planProgress();
+  if (p.at !== planReached) { planReached = p.at; savePlan(); }
+  renderPlan();
+}
+async function copyStop(s) {
+  const ok = await api.copySystemName(s.system);
+  put('gplan-status', ok ? `Copied ${s.system}. Paste it into Elite’s Galaxy Map and plot the route there.` : `Copy unavailable. Enter ${s.system} in Elite’s Galaxy Map.`);
+}
 function renderPlan() {
   const box = el('gplan-results'); box.replaceChildren();
+  el('gplan-clear').disabled = !planned; el('gplan-next').disabled = true; el('gplan-show').disabled = !planned;
   if (!planned) { put('gplan-status', 'Starts from your recorded system.'); return; }
-  const neutrons = planned.stops.filter(s => s.neutron).length;
-  put('gplan-status', planned.type === 'riches'
-    ? `${planned.stops.filter(s => s.bodies.length).length} systems · about ${credits(planned.totalValue)} to map · ${planned.totalJumps} jumps. ${planned.notice}`
-    : `${planned.from} to ${planned.to}: ${planned.totalJumps} jumps · ${format(planned.distanceLy)} ly · ${neutrons} neutron boosts. ${planned.notice}`);
+  const p = planProgress(), neutrons = planned.stops.filter(s => s.neutron).length, next = p.next == null ? null : planned.stops[p.next];
+  el('gplan-next').disabled = !next;
+  const summary = planned.type === 'riches'
+    ? `${planned.stops.filter(s => s.bodies.length).length} systems · about ${credits(planned.totalValue)} to map · ${planned.totalJumps} jumps.`
+    : `${planned.from} to ${planned.to}: ${planned.totalJumps} jumps · ${format(planned.distanceLy)} ly · ${neutrons} neutron boosts.`;
+  const where = p.done ? 'Route complete.' : p.at < 0 ? `First stop: ${next.system}.` : `Next stop: ${next.system}, ${next.jumps} jump${next.jumps === 1 ? '' : 's'} on · ${p.jumpsLeft} jumps left.`;
+  put('gplan-status', `${where} ${summary} ${planned.notice}`);
+  if (p.at >= 0) { const behind = set('p', `${p.at + 1} stop${p.at ? 's' : ''} behind you.`); behind.className = 'gplan-behind'; box.append(behind); }
   planned.stops.forEach((s, i) => {
-    const b = set('button'); b.type = 'button'; b.className = 'gplan-stop' + (s.neutron ? ' neutron' : '');
+    if (i <= p.at) return;
+    const b = set('button'); b.type = 'button'; b.className = 'gplan-stop' + (s.neutron ? ' neutron' : '') + (i === p.next ? ' next' : '');
     b.append(set('b', String(i + 1).padStart(2, '0')), set('strong', s.system), set('em', `${s.jumps} jump${s.jumps === 1 ? '' : 's'}${s.neutron ? ' · neutron' : ''}${s.value ? ' · ' + credits(s.value) : ''}`));
     if (s.bodies.length) { const d = set('span', s.bodies.map(x => `${x.short} ${x.terraformable ? 'terraformable ' : ''}${(x.class || '').toLowerCase()}`).join(' · ')); d.className = 'bodies'; b.append(d); }
-    b.addEventListener('click', async () => {
-      selectedStop = s; api.drawSoon();
-      const ok = await api.copySystemName(s.system);
-      put('gplan-status', ok ? `Copied ${s.system}. Paste it into Elite’s Galaxy Map and plot the route there.` : `Copy unavailable. Enter ${s.system} in Elite’s Galaxy Map.`);
-    });
+    b.addEventListener('click', () => { selectedStop = s; api.drawSoon(); copyStop(s); });
     box.append(b);
   });
 }
-function drawPlan(ctx) {
+function showPlan() {
   if (!planned) return;
-  const pts = planned.stops.map(s => api.screen(s.position));
-  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.shadowColor = 'rgba(255,255,255,.8)'; ctx.shadowBlur = 8; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]);
-  ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+  const pts = planned.stops.map(s => s.position), mid = [0, 1, 2].map(i => (Math.min(...pts.map(q => q[i])) + Math.max(...pts.map(q => q[i]))) / 2);
+  lookAt(mid, Math.max(30, Math.max(...pts.map(q => Math.hypot(...q.map((v, i) => v - mid[i])))) * 1.25));
+}
+function drawPlan(ctx) {
+  if ((api.data().system || null) !== planSystem) syncPlan();
+  if (!planned) return;
+  const pts = planned.stops.map(s => api.screen(s.position)), at = planReached, next = at + 1 < pts.length ? at + 1 : -1;
+  // Dots shrink when the stops crowd together, so a long route reads as a line and not a smear.
+  let span = 0; for (let i = 1; i < pts.length; i++) span += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const crowd = Math.max(.35, Math.min(1, span / Math.max(1, pts.length - 1) / 14));
+  const line = (from, to, alpha) => {
+    if (to <= from) return;
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`; ctx.beginPath();
+    for (let i = from; i <= to; i++) i === from ? ctx.moveTo(pts[i][0], pts[i][1]) : ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  };
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]);
+  line(0, Math.max(0, at), .28);
+  ctx.shadowColor = 'rgba(255,255,255,.8)'; ctx.shadowBlur = 8; line(Math.max(0, at), pts.length - 1, .85);
   ctx.setLineDash([]); ctx.shadowBlur = 0;
+  const landmark = name => LANDMARKS.some(l => l.name.toLowerCase() === name.toLowerCase());
   planned.stops.forEach((s, i) => {
-    const [x, y] = pts[i], end = i === 0 || i === pts.length - 1, r = s === selectedStop ? 6 : end ? 4.5 : s.neutron || s.value ? 3.2 : 2;
+    const [x, y] = pts[i], end = i === 0 || i === pts.length - 1, marked = s === selectedStop || i === next;
+    const r = marked ? 5.5 : end ? 4.5 : (s.neutron || s.value ? 3.2 : 2) * crowd;
+    ctx.globalAlpha = i <= at && !marked ? .35 : 1;
     ctx.fillStyle = s.neutron ? '#c6abff' : s.value ? '#8af0b3' : '#ffffff';
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    if (s === selectedStop || end) { ctx.font = '700 10px ui-monospace,SFMono-Regular,monospace'; ctx.fillStyle = '#ffffff'; ctx.fillText(s.system.toUpperCase(), x + 9, y - 7); }
+    if (i === next) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.stroke(); }
+    if ((marked || end) && !landmark(s.system) && !(i === 0 && at >= 0 && next !== 0)) {
+      ctx.globalAlpha = 1; ctx.font = '700 10px ui-monospace,SFMono-Regular,monospace'; ctx.fillStyle = '#ffffff';
+      ctx.fillText((i === next ? 'NEXT · ' : '') + s.system.toUpperCase(), x + 13, y - 9);
+    }
   });
   ctx.restore();
 }
@@ -489,7 +526,11 @@ el('gplan-type').addEventListener('change', planTypeChanged);
 document.querySelector('.route-plan').addEventListener('toggle', () => { const r = api.data().routeProfile?.maxJumpRange; if (!el('gplan-range').value && r) el('gplan-range').value = (Math.floor(r * 10) / 10).toFixed(1); });
 el('gplan-load').addEventListener('click', planRoute);
 el('gplan-to').addEventListener('keydown', e => { if (e.key === 'Enter') planRoute(); });
-el('gplan-clear').addEventListener('click', () => { planned = null; selectedStop = null; el('gplan-clear').disabled = true; renderPlan(); api.drawSoon(); });
+el('gplan-clear').addEventListener('click', () => { planned = null; selectedStop = null; planReached = -1; savePlan(); renderPlan(); api.drawSoon(); });
+el('gplan-next').addEventListener('click', () => { const p = planProgress(); if (p.next != null) { selectedStop = planned.stops[p.next]; api.drawSoon(); copyStop(selectedStop); } });
+el('gplan-show').addEventListener('click', showPlan);
+el('gplan-radius').addEventListener('keydown', e => { if (e.key === 'Enter') planRoute(); });
+{ let saved = null; try { saved = window.AtlasPlan.restore(localStorage.getItem(PLAN_KEY)); } catch {} if (saved) { planned = saved.plan; planReached = saved.reached; document.querySelector('.route-plan').open = true; } }
 el('layerTravels').addEventListener('change', () => { if (layer('layerTravels') && !travels) fetchTravels(); api.drawSoon(); });
 fetchTravels(); setInterval(fetchTravels, 60000);
 refreshStatus(); setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
