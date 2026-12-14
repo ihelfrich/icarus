@@ -4,21 +4,24 @@ const {rankTradeCorridors, pairOrder} = require('./trade-corridors')
 
 function bestTrades(store, {center, radiusLy, cargo, pad, maxAgeDays = 7, fill = 0, rank = 'gross', limit = 30, includeCarriers = false}) {
   rankTradeCorridors([], [], cargo, pad, rank, fill) // validates inputs, throws with status 400
-  const commodities = store.commoditiesNear({center, radiusLy, maxAgeDays})
+  const offers = store.offersByCommodity({center, radiusLy, maxAgeDays, includeCarriers})
+  const commodities = [...offers.keys()].sort()
   const pairs = []
   let candidatePairs = 0
   for (const commodity of commodities) {
-    const q = {commodity, center, radiusLy, maxAgeDays, includeCarriers}
-    const exports = store.offersFor({...q, side: 'exports'})
-    if (!exports.length) continue
-    const imports = store.offersFor({...q, side: 'imports'})
-    if (!imports.length) continue
+    const {imports, exports} = offers.get(commodity)
+    if (!exports.length || !imports.length) continue
     const ranked = rankTradeCorridors(imports, exports, cargo, pad, rank, fill)
     candidatePairs += ranked.candidatePairs
     for (const p of ranked.pairs) pairs.push({...p, commodity})
   }
   pairs.sort(pairOrder(rank))
-  return {pairs: pairs.slice(0, limit), commodities, candidatePairs, checkedAt: new Date().toISOString()}
+  // Keep each buyer's best seller per commodity: otherwise one rich buyer fills every slot with near-identical sellers.
+  const seen = new Set(), distinct = pairs.filter(p => {
+    const key = [p.commodity, p.buyer.system, p.buyer.station].join('|').toLowerCase()
+    return !seen.has(key) && seen.add(key)
+  })
+  return {pairs: distinct.slice(0, limit), commodities, candidatePairs, checkedAt: new Date().toISOString()}
 }
 
 module.exports = {bestTrades}

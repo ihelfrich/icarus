@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path')
 const {openStore, resolveCacheDir} = require('./galaxy-store')
 const {createLiveFeed} = require('./galaxy-live')
-const {bestTrades} = require('./galaxy-trades')
+const {runTrades} = require('./galaxy-trades-worker')
 const {normalize} = require('./eddn-normalize')
 const {startEddnListener} = require('./eddn-listener')
 
@@ -74,10 +74,10 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, startListe
       stations: store.stationsNear({center: c, radiusLy: radius, limit: 2000})}
   }
 
-  function trades(q) {
+  async function trades(q) {
     const c = center(q), days = Number(q.get('days') || 7)
     if (!AGE_OPTIONS.has(days)) throw fail(400, 'Choose a market age of 1, 3, 7, 30 or 90 days')
-    const result = bestTrades(store, {center: c, radiusLy: clamp(10, 500, Number(q.get('radius')) || 60), cargo: Number(q.get('cargo') ?? 100), pad: Number(q.get('pad') ?? 2),
+    const result = await runTrades(dir, {center: c, radiusLy: clamp(10, 500, Number(q.get('radius')) || 60), cargo: Number(q.get('cargo') ?? 100), pad: Number(q.get('pad') ?? 2),
       maxAgeDays: days, fill: Number(q.get('fill') || 0), rank: q.get('rank') || 'gross', includeCarriers: q.get('carriers') === '1'})
     return {...result, center: c, maxAgeDays: days, notice: 'Reported prices, not guaranteed profit. Confirm prices, stock, demand, pads and legality in Elite.'}
   }
@@ -114,7 +114,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, startListe
         return res.end(JSON.stringify(status()))
       }
       if (req.method !== 'GET') { res.statusCode = 405; return res.end(JSON.stringify({error: 'Use GET'})) }
-      res.end(JSON.stringify(routes[pathname](new URL(req.url, 'http://127.0.0.1').searchParams)))
+      res.end(JSON.stringify(await routes[pathname](new URL(req.url, 'http://127.0.0.1').searchParams)))
     } catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error: e.message || 'Galaxy map unavailable'})) }
   }
 

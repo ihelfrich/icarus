@@ -107,3 +107,33 @@ test('resolving coordinates by system address uses an index, not a scan of every
   assert.match(plan, /USING (COVERING )?INDEX/, plan)
   db.close(); s.close()
 })
+
+test('offersByCommodity gathers an area in one pass and matches offersFor side by side', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  s.upsertSystem({systemAddress: 1, name: 'Alpha', position: [0, 0, 0]})
+  s.upsertSystem({systemAddress: 2, name: 'Beta', position: [30, 0, 0]})
+  s.upsertSystem({systemAddress: 3, name: 'Far', position: [500, 0, 0]})
+  const rows = k => [{commodity: 'gold', buyPrice: 9000 + k, sellPrice: 9500 + k, stock: 10, demand: 20}, {commodity: 'tea', buyPrice: 0, sellPrice: 300 + k, stock: 0, demand: 5}]
+  s.upsertMarket({marketId: 1, systemName: 'Alpha', stationName: 'A', stationType: 'Coriolis', updatedAt: new Date(T - day).toISOString(), rows: rows(1)})
+  s.upsertMarket({marketId: 2, systemName: 'Beta', stationName: 'B', stationType: 'Outpost', updatedAt: new Date(T - day).toISOString(), rows: rows(2)})
+  s.upsertMarket({marketId: 3, systemName: 'Far', stationName: 'F', stationType: 'Coriolis', updatedAt: new Date(T - day).toISOString(), rows: rows(3)})
+  s.upsertMarket({marketId: 3700000001, systemName: 'Alpha', stationName: 'K7Q-B2X', stationType: 'FleetCarrier', updatedAt: new Date(T - day).toISOString(), rows: rows(4)})
+  for (const includeCarriers of [false, true]) {
+    const q = {center: [1, 0, 0], radiusLy: 50, maxAgeDays: 7, includeCarriers}
+    const byCommodity = s.offersByCommodity(q)
+    assert.deepEqual([...byCommodity.keys()].sort(), ['gold', 'tea'])
+    for (const commodity of ['gold', 'tea']) for (const side of ['imports', 'exports'])
+      assert.deepEqual(byCommodity.get(commodity)[side], s.offersFor({...q, commodity, side}), `${commodity} ${side} carriers=${includeCarriers}`)
+  }
+  assert.equal('rows' in s.status(), false, 'status must not count every price row')
+  s.close()
+})
+
+test('the area offers query starts from nearby markets, never from every price row', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  const {DatabaseSync} = require('node:sqlite'), db = new DatabaseSync(s.file)
+  const {AREA_OFFERS_SQL} = require('../src/service/galaxy-store')
+  const steps = db.prepare('EXPLAIN QUERY PLAN ' + AREA_OFFERS_SQL).all(0, -1, 1, -1, 1, -1, 1, 0).map(r => r.detail)
+  assert.match(steps[0], /^(SCAN|SEARCH) m\b/, steps.join(' | '))
+  db.close(); s.close()
+})

@@ -1,0 +1,20 @@
+const test = require('node:test'), assert = require('node:assert/strict')
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path')
+const {openStore} = require('../src/service/galaxy-store')
+const {bestTrades} = require('../src/service/galaxy-trades')
+const {runTrades} = require('../src/service/galaxy-trades-worker')
+
+test('trades computed on a worker thread match the in-process ranking; bad input stays a 400', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gtw-')), iso = new Date().toISOString()
+  const s = openStore({dir})
+  s.upsertSystem({systemAddress: 1, name: 'Alpha', position: [0, 0, 0]})
+  s.upsertSystem({systemAddress: 2, name: 'Beta', position: [10, 0, 0]})
+  s.upsertMarket({marketId: 1, systemName: 'Alpha', stationName: 'A', stationType: 'Coriolis', updatedAt: iso, rows: [{commodity: 'gold', buyPrice: 9000, sellPrice: 0, stock: 500, demand: 0}]})
+  s.upsertMarket({marketId: 2, systemName: 'Beta', stationName: 'B', stationType: 'Coriolis', updatedAt: iso, rows: [{commodity: 'gold', buyPrice: 0, sellPrice: 9600, stock: 0, demand: 500}]})
+  const args = {center: [0, 0, 0], radiusLy: 50, cargo: 100, pad: 2}
+  const local = bestTrades(s, args), remote = await runTrades(dir, args)
+  assert.deepEqual(remote.pairs, local.pairs)
+  assert.equal(remote.pairs[0].gross, 60000)
+  await assert.rejects(runTrades(dir, {...args, cargo: 0}), e => e.status === 400)
+  s.close()
+})

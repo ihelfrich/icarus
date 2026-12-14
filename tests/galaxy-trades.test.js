@@ -32,3 +32,13 @@ test('return lens reorders, limit truncates, bad cargo is a 400', () => {
   assert.deepEqual(r.pairs.map(p => p.commodity), ['tea'])
   assert.throws(() => bestTrades(seeded(), {center: [0, 0, 0], radiusLy: 50, cargo: 0, pad: 2}), e => e.status === 400)
 })
+
+test('one buyer of one commodity appears once, with its best seller, so near-duplicate sellers cannot fill the list', () => {
+  const s = seeded()
+  s.upsertSystem({systemAddress: 3, name: 'Gamma', position: [0, 5, 0]})
+  s.upsertStation({marketId: 3, systemAddress: 3, stationType: 'Coriolis'})
+  s.upsertMarket({marketId: 3, systemName: 'Gamma', stationName: 'C', stationType: 'Coriolis', updatedAt: iso, rows: [
+    {commodity: 'gold', buyPrice: 9100, sellPrice: 0, stock: 500, demand: 0}]})
+  const r = bestTrades(s, {center: [0, 0, 0], radiusLy: 50, cargo: 100, pad: 2})
+  assert.deepEqual(r.pairs.map(p => [p.commodity, p.seller.station, p.buyer.station]), [['gold', 'A', 'B'], ['tea', 'A', 'B']])
+})

@@ -30,6 +30,11 @@ function padFor(pads, type) {
 const validPosition = p => Array.isArray(p) && p.length === 3 && p.every(v => typeof v === 'number' && Number.isFinite(v))
 const quant = v => Math.floor(v / CELL)
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+// CROSS JOIN fixes the join order: without statistics the planner otherwise scans every price row first.
+const AREA_OFFERS_SQL = `SELECT c.name AS commodity, m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z,
+  r.buy, r.sell, r.stock, r.demand, s.pad, s.arrival_ls, s.name AS st_name
+  FROM markets m CROSS JOIN rows r ON r.market_id = m.market_id JOIN commodities c ON c.id = r.commodity_id LEFT JOIN stations s ON s.market_id = m.market_id
+  WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})`
 const box = (c, r) => [c[0] - r, c[0] + r, c[1] - r, c[1] + r, c[2] - r, c[2] + r]
 
 function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = {}) {
@@ -142,14 +147,40 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     const sql = `SELECT m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z, r.buy, r.sell, r.stock, r.demand, s.pad, s.arrival_ls, s.name AS st_name
       FROM rows r JOIN markets m ON m.market_id = r.market_id LEFT JOIN stations s ON s.market_id = m.market_id
       WHERE r.commodity_id = ? AND m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})
-      AND ${imports ? 'r.sell > 0 AND r.demand > 0' : 'r.buy > 0 AND r.stock > 0'} ORDER BY ${imports ? 'r.sell DESC' : 'r.buy ASC'}`
+      AND ${imports ? 'r.sell > 0 AND r.demand > 0' : 'r.buy > 0 AND r.stock > 0'} ORDER BY ${imports ? 'r.sell DESC' : 'r.buy ASC'}, m.market_id`
     const it = prep('offers:' + side, sql).iterate(commodityId(String(commodity).toLowerCase()), now() - maxAgeDays * DAY, ...box(center, radiusLy), includeCarriers ? 1 : 0)
     const out = []
     for (const [r, p, d] of withinSphere(it, center, radiusLy)) {
-      out.push({system: r.system_name, station: r.station_name || r.st_name, type: r.station_type, coordinates: p, distanceLy: Math.round(d * 100) / 100,
-        arrivalLs: r.arrival_ls ?? null, pad: r.pad ?? padFor(null, r.station_type), price: imports ? r.sell : r.buy, volume: imports ? r.demand : r.stock,
-        updatedAt: new Date(r.updated_at).toISOString(), marketId: r.market_id})
+      out.push(toOffer(r, p, d, imports))
       if (out.length >= 100) break
+    }
+    return out
+  }
+
+  function toOffer(r, p, d, imports) {
+    return {system: r.system_name, station: r.station_name || r.st_name, type: r.station_type, coordinates: p, distanceLy: Math.round(d * 100) / 100,
+      arrivalLs: r.arrival_ls ?? null, pad: r.pad ?? padFor(null, r.station_type), price: imports ? r.sell : r.buy, volume: imports ? r.demand : r.stock,
+      updatedAt: new Date(r.updated_at).toISOString(), marketId: r.market_id}
+  }
+
+  // Every commodity's offers in one area-first pass: starting from nearby markets reads ~200k rows for the Bubble,
+  // where one offersFor per commodity walked every market carrying it galaxy-wide (13 s for 311 commodities).
+  function offersByCommodity({center, radiusLy, maxAgeDays, includeCarriers = false}) {
+    const out = new Map()
+    if (!validPosition(center)) return out
+    const it = prep('offersArea', AREA_OFFERS_SQL).iterate(now() - maxAgeDays * DAY, ...box(center, radiusLy), includeCarriers ? 1 : 0)
+    for (const [r, p, d] of withinSphere(it, center, radiusLy)) {
+      const importing = r.sell > 0 && r.demand > 0, exporting = r.buy > 0 && r.stock > 0
+      if (!importing && !exporting) continue
+      let entry = out.get(r.commodity)
+      if (!entry) out.set(r.commodity, entry = {imports: [], exports: []})
+      if (importing) entry.imports.push([r, p, d])
+      if (exporting) entry.exports.push([r, p, d])
+    }
+    // Offers are built only for the 100 survivors per side; most rows in a wide area never become one.
+    for (const entry of out.values()) {
+      entry.imports = entry.imports.sort((a, b) => b[0].sell - a[0].sell || a[0].market_id - b[0].market_id).slice(0, 100).map(([r, p, d]) => toOffer(r, p, d, true))
+      entry.exports = entry.exports.sort((a, b) => a[0].buy - b[0].buy || a[0].market_id - b[0].market_id).slice(0, 100).map(([r, p, d]) => toOffer(r, p, d, false))
     }
     return out
   }
@@ -278,12 +309,12 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     const count = t => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n
     const span = db.prepare('SELECT MIN(updated_at) AS lo, MAX(updated_at) AS hi FROM markets').get()
     const iso = v => v == null ? null : new Date(v).toISOString()
-    return {markets: count('markets'), rows: count('rows'), systems: count('systems'), stations: count('stations'), lanes: count('lanes'),
+    return {markets: count('markets'), systems: count('systems'), stations: count('stations'), lanes: count('lanes'),
       bytes: fileBytes(), newestMarketAt: iso(span.hi), oldestMarketAt: iso(span.lo)}
   }
 
-  return {upsertSystem, upsertStation, upsertMarket, offersFor, commoditiesNear, stationsNear, addLane, lanesNear, addHeat, heatNear,
+  return {upsertSystem, upsertStation, upsertMarket, offersFor, offersByCommodity, commoditiesNear, stationsNear, addLane, lanesNear, addHeat, heatNear,
     unresolvedSystemNames, unresolvedSystemAddresses, getMeta, setMeta, status, prune, checkpoint, transaction, close: () => db.close(), dir, file}
 }
 
-module.exports = {openStore, resolveCacheDir, padFor}
+module.exports = {openStore, resolveCacheDir, padFor, AREA_OFFERS_SQL}
