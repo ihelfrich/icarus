@@ -4,12 +4,33 @@
   const local = ['localhost', '127.0.0.1'].includes(location.hostname)
   const base = local ? '/cockpit' : '/api'
   const el = id => document.getElementById(id)
-  const say = (text, bad = false) => { el('status').textContent = text; el('status').dataset.kind = bad ? 'bad' : '' }
+  let sayTimer = 0
+  const say = (text, bad = false) => {
+    el('status').textContent = text; el('status').dataset.kind = bad ? 'bad' : ''
+    // A refusal stays up for a few seconds, then gets out of the way of the picture.
+    clearTimeout(sayTimer); if (bad) sayTimer = setTimeout(() => { el('status').dataset.kind = '' }, 4500)
+  }
+  // A phone-sized screen gets its own layout: the picture moves to the top and the panes become tabs.
+  const small = matchMedia('(max-width:899px),(max-height:520px)')
+  const steerPane = el('steer'), steerHome = steerPane.parentElement
+  function arrange() { if (small.matches) el('viewslot').append(steerPane); else steerHome.prepend(steerPane) }
+  small.addEventListener('change', arrange); arrange()
+  function showTab(name) {
+    document.body.dataset.tab = name; localStorage.setItem('deck.tab', name)
+    for (const b of el('tabs').children) b.setAttribute('aria-current', String(b.dataset.tab === name))
+  }
+  for (const b of el('tabs').children) b.addEventListener('click', () => showTab(b.dataset.tab))
+  showTab(['fly', 'jump', 'menus', 'ship', 'target'].includes(localStorage.getItem('deck.tab')) ? localStorage.getItem('deck.tab') : 'fly')
+  // The gateway forgets a device when the touch panel restarts on the Mac.
+  let unpaired = false
+  const lostPairing = r => { unpaired = r.status === 401; return unpaired }
+  const PAIR = 'Pairing ended. Scan the QR code on the Mac again.'
   let actions = new Map(), armed = false
 
   async function post(path, body) {
     const r = await fetch(`${base}/flight/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(4000)})
     const data = await r.json().catch(() => ({}))
+    if (lostPairing(r)) throw Object.assign(new Error(PAIR), {status: 401})
     if (!r.ok) throw Object.assign(new Error(data.error || 'Fly-by-wire unavailable'), {status: r.status})
     return data
   }
@@ -46,19 +67,29 @@
   }
 
   // ---- steering pad: direction from the center picks which pitch and yaw keys are held ----
+  let origin = null
   const pad = el('pad'), dot = el('pad-dot'), AXES = [['YawLeftButton', 'YawRightButton'], ['PitchUpButton', 'PitchDownButton']]
   function steer(e) {
-    const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1
-    const len = Math.hypot(x, y) || 1, cx = len > 1 ? x / len : x, cy = len > 1 ? y / len : y
-    dot.style.transform = `translate(${cx * r.width / 2}px,${cy * r.height / 2}px)`
+    const r = pad.getBoundingClientRect()
+    let x, y, cx, cy
+    if (small.matches && origin) {
+      // On a phone the stick is wherever the thumb lands: push 22 px or more from that point in any direction.
+      x = (e.clientX - origin.x) / 70; y = (e.clientY - origin.y) / 70
+      const len = Math.hypot(x, y) || 1; cx = len > 1 ? x / len : x; cy = len > 1 ? y / len : y
+      dot.style.transform = `translate(${origin.x - r.left - r.width / 2 + cx * 70}px,${origin.y - r.top - r.height / 2 + cy * 70}px)`
+    } else {
+      x = (e.clientX - r.left) / r.width * 2 - 1; y = (e.clientY - r.top) / r.height * 2 - 1
+      const len = Math.hypot(x, y) || 1; cx = len > 1 ? x / len : x; cy = len > 1 ? y / len : y
+      dot.style.transform = `translate(${cx * r.width / 2}px,${cy * r.height / 2}px)`
+    }
     // Pushing the pad up pitches the nose down, as a stick does.
     const want = new Set()
     if (cx < -.28) want.add('YawLeftButton'); if (cx > .28) want.add('YawRightButton')
     if (cy < -.28) want.add('PitchDownButton'); if (cy > .28) want.add('PitchUpButton')
     for (const a of AXES.flat()) want.has(a) && actions.get(a)?.bound ? hold(a, null) : letGo(a, null)
   }
-  function center() { dot.style.transform = ''; for (const a of AXES.flat()) letGo(a, null) }
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); if (pad.dataset.off === 'true') return; pad.setPointerCapture(e.pointerId); steer(e) })
+  function center() { origin = null; dot.style.transform = ''; for (const a of AXES.flat()) letGo(a, null) }
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); if (pad.dataset.off === 'true') return; pad.setPointerCapture(e.pointerId); origin = {x: e.clientX, y: e.clientY}; steer(e) })
   pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e) })
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(end, center)
   addEventListener('blur', () => { letGoAll(); center() })
@@ -68,6 +99,7 @@
   async function refresh() {
     try {
       const r = await fetch(`${base}/flight/status`, {cache: 'no-store', signal: AbortSignal.timeout(4000)})
+      if (lostPairing(r)) throw Error(PAIR)
       const s = await r.json(); if (!r.ok) throw Error(s.error)
       actions = new Map(s.actions.map(a => [a.id, a])); armed = s.armed
       for (const button of document.querySelectorAll('.key')) {
@@ -85,7 +117,7 @@
       el('arm-text').textContent = state === 'blocked' ? (s.problem || 'Key sender not built') : armed ? `Armed until ${new Date(s.armedUntil).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}` : local ? 'Disarmed' : 'Disarmed. Arm it on the Mac.'
       el('arm-on').hidden = !local || armed; el('arm-off').hidden = !armed
       if (!armed) { letGoAll(); center() }
-    } catch { el('arm').dataset.state = 'blocked'; el('arm-text').textContent = 'No connection to the Mac'; letGoAll() }
+    } catch { el('arm').dataset.state = 'blocked'; el('arm-text').textContent = unpaired ? PAIR : 'No connection to the Mac'; letGoAll() }
   }
   el('arm-on').addEventListener('click', async () => { try { await post('arm', {minutes: 240}); say('Armed. Keys reach Elite only while it is the front window on the Mac.') } catch (e) { say(e.message, true) } refresh() })
   el('arm-off').addEventListener('click', async () => { letGoAll(); try { await post('disarm', {}); say('Disarmed. No key will be sent.') } catch (e) { say(e.message, true) } refresh() })
@@ -117,10 +149,10 @@
   const chip = (text, cls = '') => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s }
   async function instruments() {
     let d
-    try { const r = await fetch(`${base}/flight/instruments`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); d = await r.json(); if (!r.ok) throw Error(d.error) }
-    catch { el('coach').dataset.level = 'idle'; el('c-title').textContent = 'No instruments'; el('c-text').textContent = 'The Mac is not answering.'; return }
+    try { const r = await fetch(`${base}/flight/instruments`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); if (lostPairing(r)) throw Error(PAIR); d = await r.json(); if (!r.ok) throw Error(d.error) }
+    catch { el('coach').dataset.level = unpaired ? 'danger' : 'idle'; el('c-title').textContent = unpaired ? 'Pairing ended' : 'No instruments'; el('c-text').textContent = unpaired ? 'Scan the QR code on the Mac again.' : 'The Mac is not answering.'; return }
     const a = d.advice, f = d.flags
-    el('coach').dataset.level = a.level; el('c-title').textContent = a.title; el('c-text').textContent = a.text
+    el('coach').dataset.level = a.level; el('c-title').textContent = a.title; el('c-text').textContent = a.text; document.body.dataset.advice = a.key
     // A new piece of advice is spoken once; danger repeats until it clears.
     if (a.say && (a.key !== spokenKey || (a.level === 'danger' && Date.now() - spokenAt > 6000))) { speak(a.say); spokenAt = Date.now() }
     spokenKey = a.key

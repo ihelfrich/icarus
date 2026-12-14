@@ -28,6 +28,20 @@
   <button type="button" id="voice" aria-pressed="false">Voice off</button>
 </section>
 <p class="status" id="status" role="status" aria-live="polite">One touch sends one key press to Elite. Nothing here flies the ship for you.</p>
+<div class="viewslot" id="viewslot"></div>
+<section class="quick" aria-label="Quick controls">
+  <div class="q-throttle">
+    <button type="button" class="key" data-action="SetSpeedZero">0</button>
+    <button type="button" class="key" data-action="SetSpeed25">25</button>
+    <button type="button" class="key" data-action="SetSpeed50">50</button>
+    <button type="button" class="key" data-action="SetSpeed75">75</button>
+    <button type="button" class="key" data-action="SetSpeed100">100</button>
+  </div>
+  <div class="q-main">
+    <button type="button" class="key" data-action="TargetNextRouteSystem">Next target</button>
+    <button type="button" class="key big" data-action="HyperSuperCombination">Jump</button>
+  </div>
+</section>
 <main class="deck">
   <div class="col">
   <section class="pane jump" aria-label="Jump">
@@ -63,7 +77,7 @@
   </section>
   </div>
   <div class="col">
-  <section class="pane steer" aria-label="Steering">
+  <section class="pane steer" id="steer" aria-label="Steering">
     <button type="button" id="view-toggle" aria-pressed="false">Live view off</button>
     <div class="pad" id="pad" role="application" aria-label="Steering pad. Drag from the center to pitch and yaw."><img id="view" alt="Live view of the game window" hidden><i id="pad-dot"></i><span class="pad-hint" id="pad-hint">Drag to steer</span></div>
     <div class="row">
@@ -91,6 +105,10 @@
   <div class="col">
   <section class="pane throttle" aria-label="Throttle">
     <h2>Throttle</h2>
+    <div class="row phone-only">
+      <button type="button" class="key" data-action="RollLeftButton">Roll left</button>
+      <button type="button" class="key" data-action="RollRightButton">Roll right</button>
+    </div>
     <div class="row five">
       <button type="button" class="key" data-action="SetSpeedZero">0</button>
       <button type="button" class="key" data-action="SetSpeed25">25</button>
@@ -146,6 +164,13 @@
   </section>
   </div>
 </main>
+<nav class="tabs" id="tabs" aria-label="Control groups">
+  <button type="button" data-tab="fly">Fly</button>
+  <button type="button" data-tab="jump">Jump</button>
+  <button type="button" data-tab="menus">Menus</button>
+  <button type="button" data-tab="ship">Ship</button>
+  <button type="button" data-tab="target">Target</button>
+</nav>
 <p class="unbound" id="unbound" hidden></p>
 </body>
 </html>

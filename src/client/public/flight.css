@@ -79,3 +79,62 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
   .jump .row{grid-template-columns:repeat(2,1fr)}.key{min-width:0}}
 .thrust .dpad{grid-template:repeat(3,48px)/repeat(3,1fr)}
 @media (min-width:900px){.ship .row.four{grid-template-columns:repeat(2,1fr)}}
+
+/* ---- phone: one screen with no scrolling. Picture on top, the keys used on every jump always in reach, the rest in tabs. ---- */
+.viewslot,.quick,.tabs,.phone-only{display:none}
+.coach[data-advice=tank-full] ~ .quick .key.big,body[data-advice=tank-full] .key.big{box-shadow:0 0 0 2px var(--green),0 0 18px var(--green)}
+@media (max-width:899px),(max-height:520px){
+  html,body{height:100dvh;overflow:hidden}
+  body{display:grid;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    grid-template:"bar" auto "view" auto "coach" auto "quick" auto "tab" minmax(0,1fr) "tabs" auto/minmax(0,1fr)}
+  .bar{grid-area:bar;flex-wrap:nowrap;gap:10px;padding:4px 8px;border-left-width:3px;font-size:12px}
+  .bar .read:nth-of-type(2),.bar .read:nth-of-type(3){display:none}.read strong{max-width:24vw;font-size:13px}.read span{font-size:9px}
+  .arm{flex:0 0 auto;font-size:11px}.read{flex:1 1 0}.arm[data-state=blocked]{flex:1}.arm[data-state=blocked] ~ .read{display:none}
+  .armctl button{min-height:32px;padding:4px 10px;font-size:11px}
+  .viewslot{grid-area:view;display:block;min-height:0}
+  .viewslot .steer{display:block;position:relative;padding:0;border:0;background:none}
+  .viewslot .steer .row{display:none}
+  .pad{width:min(100%,26dvh);max-height:26dvh}.pad.live{width:100%;max-height:none}
+  #view-toggle{position:absolute;z-index:3;top:6px;right:6px;min-height:30px;padding:3px 8px;font-size:10px;background:#000a}
+  .pad-hint{font-size:9px}
+  .status{grid-area:view;align-self:end;justify-self:center;z-index:4;margin:0 0 6px;min-height:0;padding:4px 10px;font-size:12px;background:#000c;border:1px solid var(--red);pointer-events:none;max-width:92%}
+  .status:not([data-kind=bad]){display:none}
+  .coach{grid-area:coach;margin:0;padding:6px 8px;gap:4px 10px;grid-template-columns:auto minmax(0,1fr) auto;border-left-width:4px}
+  .star{width:auto}.star span{display:none}#c-disc{width:30px;height:30px}
+  .say strong{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.coach[data-level=danger] .say strong{font-size:18px}
+  .say p{margin:1px 0 3px;font-size:12px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .chips{gap:4px;flex-wrap:nowrap;overflow:hidden}.chips span{font-size:9px;padding:1px 5px;white-space:nowrap}
+  #voice{grid-column:3;grid-row:1;min-height:30px;padding:3px 8px;font-size:10px}
+  .tank{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:4px 10px}.gauge{grid-template-columns:auto 1fr auto;gap:5px;font-size:9px}.gauge b{font-size:10px}.meter{height:8px}
+  .gauge.wide{display:none}
+  .quick{grid-area:quick;display:grid;gap:6px}
+  .q-throttle{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.q-throttle .key{min-height:38px}
+  .q-main{display:grid;grid-template-columns:1fr 1.7fr;gap:6px}
+  .q-main .key{min-height:54px}.q-main .key.big{min-height:54px;font-size:24px}
+  .key{min-height:46px;font-size:12px;padding:4px;min-width:0}
+  .deck{grid-area:tab;display:flex;flex-direction:column;align-items:stretch;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
+  .col{display:contents}
+  .deck .pane{display:none;padding:0;border:0;background:none;gap:6px;margin-bottom:6px;flex:none}.pane h2{display:none}.row,.dpad{gap:6px}
+  body[data-tab=fly] :is(.throttle,.thrust),body[data-tab=jump] :is(.jump,.scan),body[data-tab=menus] .menu,body[data-tab=ship] .ship,body[data-tab=target] .target{display:grid}
+  .phone-only{display:grid}.throttle .row.five{display:none}.throttle .row{display:contents}.throttle{grid-template-columns:repeat(5,1fr)}
+  .thrust .dpad{grid-template:46px/repeat(4,1fr)}.thrust .dpad .key{grid-area:auto}
+  .jump .key.big,.jump [data-action=TargetNextRouteSystem]{display:none}.jump .row{display:contents}.jump{grid-template-columns:repeat(3,1fr)}
+  .menu{grid-template-columns:1.25fr .9fr 1.1fr}.dpad{grid-template:repeat(3,46px)/repeat(3,1fr)}
+  .menu .row:not(.four){grid-template-columns:1fr}.menu .row.four{grid-template-columns:1fr 1fr}
+  .ship{grid-template-columns:repeat(4,1fr)}.ship .row{display:contents}
+  .dpad .mid{font-size:10px;padding:2px}.coach{padding:5px 8px}.say p{-webkit-line-clamp:1}
+  .tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .tabs button{min-height:42px;padding:4px;font-size:12px;border-color:#6b3a10}
+  .tabs button[aria-current=true]{background:var(--amber);color:var(--ink);border-color:var(--amber)}
+  .unbound{display:none}
+}
+/* A short portrait screen, such as Safari with its toolbars showing: every tab still fits without scrolling. */
+@media (max-width:899px) and (max-height:720px) and (orientation:portrait){.deck .key{min-height:38px}.dpad{grid-template:repeat(3,38px)/repeat(3,1fr)}.thrust .dpad{grid-template:38px/repeat(4,1fr)}}
+/* A phone on its side: the picture takes the left of the screen at full height, the controls sit under the right thumb. */
+@media (max-height:520px) and (orientation:landscape){
+  body{grid-template:"view bar" auto "view coach" auto "view quick" auto "view tab" minmax(0,1fr) "view tabs" auto/minmax(0,1.6fr) minmax(250px,1fr);gap:4px 8px}
+  .viewslot{align-self:center}.pad.live{max-height:calc(100dvh - 12px);width:auto;max-width:100%;margin:auto;height:100%}
+  .say p,.star,.gauge.wide{display:none}.coach{grid-template-columns:minmax(0,1fr) auto;padding:4px 8px}#voice{grid-column:2}
+  .q-throttle .key{min-height:32px}.q-main .key,.q-main .key.big{min-height:44px}.key{min-height:40px}.tabs button{min-height:34px}
+  .dpad{grid-template:repeat(3,40px)/repeat(3,1fr)}.thrust .dpad{grid-template:40px/repeat(4,1fr)}
+}
