@@ -7,13 +7,21 @@
   const jumps = n => n == null ? '' : `${n} jump${n === 1 ? '' : 's'}`
   let radius = 60, turn = 0
 
-  // The name goes to the clipboard so it can be pasted into the galaxy map's search box.
-  function copyButton(name) {
-    const b = make('button', 'copy', 'Copy name'); b.type = 'button'
-    if (!navigator.clipboard) { b.hidden = true; return b }   // phones on the home network have no clipboard access
-    b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(name); b.textContent = 'Copied' } catch { b.textContent = 'Copy failed' } setTimeout(() => { b.textContent = 'Copy name' }, 2000) })
+  // Copies text with the clipboard API where the page has it, and with a hidden text box where it does not
+  // (a phone reaching the panel over the home network).
+  async function copyText(text) {
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true } } catch {}
+    const box = document.createElement('textarea'); box.value = text; box.setAttribute('readonly', ''); box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'
+    document.body.append(box); box.select(); box.setSelectionRange(0, text.length)
+    let ok = false; try { ok = document.execCommand('copy') } catch {}
+    box.remove(); return ok
+  }
+  function wireCopy(b, text, label) {
+    b.type = 'button'; b.title = 'Copy this name'
+    b.addEventListener('click', async () => { b.textContent = await copyText(text) ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = label }, 1500) })
     return b
   }
+  const copyButton = name => wireCopy(make('button', 'copy', 'Copy name'), name, 'Copy name')
 
   function card(c) {
     const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div')
@@ -105,8 +113,7 @@
         if (!c.spanshComplete) tags.append(make('span', 'low', 'One database only partly checked'))
         for (const entry of c.names) for (const [i, name] of entry.names.entries()) {
           if (i) names.append(make('span', 'more', 'or'))
-          if (navigator.clipboard) { const b = make('button', '', name); b.type = 'button'; b.title = 'Copy this name'; b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(name); const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was }, 1500) } catch {} }); names.append(b) }
-          else names.append(make('span', '', name))
+          names.append(wireCopy(make('button', '', name), name, name))
         }
         if (c.missing.length > c.names.length) names.append(make('span', 'more', `and ${c.missing.length - c.names.length} more`))
         body.append(tags, names); li.append(rate, body); return li

@@ -5,3 +5,4 @@
 h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:18px 0 4px;color:#ffd9a0}
 .tally{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:720px}.tally div{border:1px solid #6b3a10;padding:10px 12px}.tally strong{display:block;font-size:28px}.tally span{font-size:12px;display:block}.tally .wait{color:var(--green)}
 .names{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.names button{font:inherit;font-size:12px;color:var(--amber);background:#1f0f04;border:1px solid #6b3a10;padding:4px 8px;min-height:32px;cursor:pointer}.names span{font-size:12px;border:1px solid #6b3a10;padding:4px 8px}.names .more{border:0;opacity:.8}
+section b,.lede,.rules,.tags span,.names span{user-select:text;-webkit-user-select:text}
