@@ -253,9 +253,10 @@ if (DEVELOPMENT) {
   let galaxy = null
   try { galaxy = require('./galaxy-service').createGalaxyService({journeyReader, bodiesLookup: edsmBodiesLookup, travelReader: require('./travel-history').createTravelReader(LOG_DIR), log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
   const galaxyHandler = galaxy ? galaxy.handler : (req, res, next) => next()
-  const shutdown = () => { try { if (galaxy) galaxy.stop() } finally { process.exit(0) } }
+  const flight = require('./flight-service').createFlightService({bindingsDir})
+  const shutdown = () => { try { flight.stop(); if (galaxy) galaxy.stop() } finally { process.exit(0) } }
   process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown)
-  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(galaxyHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(galaxyHandler).use(flight.handler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

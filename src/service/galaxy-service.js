@@ -127,6 +127,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLook
     try {
       if (pathname === '/cockpit/galaxy-feed') {
         if (req.method !== 'POST') { res.statusCode = 405; return res.end(JSON.stringify({error: 'Use POST'})) }
+        if (!require('./flight-service').sameOrigin(req)) { res.statusCode = 403; return res.end(JSON.stringify({error: 'Cross-site request refused'})) }
         let paused
         try { paused = JSON.parse(await readBody(req)).paused } catch (e) { throw e.status ? e : fail(400, 'Send {"paused": true or false}') }
         if (typeof paused !== 'boolean') throw fail(400, 'Send {"paused": true or false}')

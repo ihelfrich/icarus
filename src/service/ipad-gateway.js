@@ -35,7 +35,8 @@ const routes = new Map([
   ['/api/galaxy-trades', '/cockpit/galaxy-trades'],
   ['/api/arrival-brief', '/cockpit/arrival-brief'],
   ['/api/travel-history', '/cockpit/travel-history'],
-  ['/api/spansh-route', '/cockpit/spansh-route']
+  ['/api/spansh-route', '/cockpit/spansh-route'],
+  ['/api/flight/status', '/cockpit/flight/status']
 ])
 const files = new Map([
   ['/', ['touch.html', 'text/html; charset=utf-8']],
@@ -49,6 +50,9 @@ const files = new Map([
   ['/atlas-flight.js', ['atlas-flight.js', 'application/javascript; charset=utf-8']],
   ['/atlas-plan.js', ['atlas-plan.js', 'application/javascript; charset=utf-8']],
   ['/atlas-stars.js', ['atlas-stars.js', 'application/javascript; charset=utf-8']],
+  ['/flight.html', ['flight.html', 'text/html; charset=utf-8']],
+  ['/flight.js', ['flight.js', 'application/javascript; charset=utf-8']],
+  ['/flight.css', ['flight.css', 'text/css; charset=utf-8']],
   ['/atlas-skin.js', ['atlas-skin.js', 'application/javascript; charset=utf-8']],
   ['/atlas-terminal.css', ['atlas-terminal.css', 'text/css; charset=utf-8']],
   ['/hologram.css', ['hologram.css', 'text/css; charset=utf-8']],
@@ -93,13 +97,16 @@ function headers(res) {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 }
-const galaxyParams = {'/api/galaxy-status': [], '/api/arrival-brief': [], '/api/travel-history': [], '/api/spansh-route': ['type', 'from', 'to', 'range', 'efficiency', 'radius', 'min'], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
+const galaxyParams = {'/api/galaxy-status': [], '/api/flight/status': [], '/api/arrival-brief': [], '/api/travel-history': [], '/api/spansh-route': ['type', 'from', 'to', 'range', 'efficiency', 'radius', 'min'], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
 function galaxyQuery(pathname, params) { const pairs = galaxyParams[pathname].filter(k => params.has(k)).map(k => [k, params.get(k) || '']); return pairs.length ? '?' + new URLSearchParams(pairs).toString() : '' }
 function deny(res, status) { res.writeHead(status); res.end(status === 401 ? 'Pair this iPad from Elite Cockpit.' : 'Unavailable') }
 async function serve(req, res, token) {
   headers(res)
-  if (req.method !== 'GET' || !req.url) return deny(res, 405)
+  if (!req.url) return deny(res, 405)
   const pathname = new URL(req.url, `http://${host}:${port}`).pathname
+  // Fly-by-wire: a paired device may press deck keys and disarm. Arming is only possible on the Mac itself.
+  const flightPost = req.method === 'POST' && (pathname === '/api/flight/press' || pathname === '/api/flight/disarm')
+  if (req.method !== 'GET' && !flightPost) return deny(res, 405)
   if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' || pathname in galaxyParams || pathname === '/atlas.html' || pathname === '/api/edsm' || pathname === '/api/neighborhood' ? 500 : 200)) return deny(res, 405)
   const expectedHost = `${host}:${port}`
   if (req.headers.host !== expectedHost) return deny(res, 403)
@@ -116,6 +123,17 @@ async function serve(req, res, token) {
   }
   const cookies = String(req.headers.cookie || '').split(';').map(x => x.trim())
   if (!cookies.some(x => x.startsWith('elite_touch=') && equal(x.slice(12), session))) return deny(res, 401)
+  if (flightPost) {
+    if (!req.headers.origin || !String(req.headers['content-type'] || '').startsWith('application/json')) return deny(res, 403)
+    try {
+      const chunks = []; let size = 0
+      for await (const c of req) { size += c.length; if (size > 512) return deny(res, 413); chunks.push(c) }
+      const response = await fetch(`http://127.0.0.1:3300/cockpit${pathname.slice(4)}`, {method: 'POST', body: Buffer.concat(chunks), headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(4000)})
+      const bytes = Buffer.from(await response.arrayBuffer())
+      if (bytes.length > 4096) throw Error('large')
+      res.writeHead(response.status, {'Content-Type': 'application/json; charset=utf-8'}); return res.end(bytes)
+    } catch { res.writeHead(503, {'Content-Type': 'application/json'}); return res.end('{"error":"Fly-by-wire unavailable"}') }
+  }
   if (files.has(pathname)) {
     const [file, type] = files.get(pathname)
     try { const data = fs.readFileSync(path.join(assets, file)); res.writeHead(200, {'Content-Type':type}); return res.end(data) }

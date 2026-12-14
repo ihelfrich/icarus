@@ -49,3 +49,10 @@ test('the preview names what each kind of HUD element becomes', () => {
   assert.deepEqual(p.map(x => x.name), ['Panels and text', 'Hostile contacts', 'Friendly contacts', 'Wanted and warnings', 'Shields', 'White text'])
   assert.equal(p[0].after, 'rgb(255,112,0)')
 })
+
+test('the cyan preset turns the panels cyan while white text stays white and hostile red stays red', () => {
+  const m = PRESETS.cyan.matrix
+  assert.ok(near(transform(m, ORANGE), [0.43, 0.93, 0.91]))
+  assert.ok(near(transform(m, [1, 1, 1]), [1, 1, 1]))
+  assert.deepEqual(transform(m, [1, 0, 0]), [1, 0, 0])
+})

@@ -13,14 +13,17 @@ function transform(m, [r, g, b]) {
 
 // Red and blue inputs stay as they are, so hostile contacts stay red and shields stay blue. Only the green
 // row is solved, so that the stock orange lands on the target.
-function matrixFor(target) {
-  return [[1, 0, 0], target.map((t, i) => round((t - ORANGE[0] * (i === 0 ? 1 : 0)) / ORANGE[1])), [0, 0, 1]]
+function matrixFor(target, {keepWhite = false} = {}) {
+  const green = target.map((t, i) => round((t - ORANGE[0] * (i === 0 ? 1 : 0)) / ORANGE[1]))
+  // keepWhite solves the blue row so white stays white. A strong shift otherwise tints all text; the price
+  // is that pure blue elements move toward red.
+  return [[1, 0, 0], green, keepWhite ? green.map((g, i) => round(1 - (i === 0 ? 1 : 0) - g)) : [0, 0, 1]]
 }
 
 const PRESETS = {
   stock: {label: 'Stock orange', matrix: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]},
   amber: {label: 'Icarus Terminal amber', matrix: matrixFor([250 / 255, 150 / 255, 0])},
-  cyan: {label: 'Hologram cyan', matrix: matrixFor([0.43, 0.93, 0.91])},
+  cyan: {label: 'Hologram cyan (white text kept; blue elements turn red)', matrix: matrixFor([0.43, 0.93, 0.91], {keepWhite: true})},
 }
 
 const SAMPLES = [['Panels and text', ORANGE], ['Hostile contacts', [1, 0, 0]], ['Friendly contacts', [0, 1, 0]], ['Wanted and warnings', [1, 1, 0]], ['Shields', [0.2, 0.6, 1]], ['White text', [1, 1, 1]]]

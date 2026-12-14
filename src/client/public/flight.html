@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Fly-by-wire · Elite Cockpit</title>
+<link rel="stylesheet" href="/flight.css">
+<script src="/flight.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <div class="arm" id="arm" data-state="off"><i aria-hidden="true"></i><span id="arm-text">Checking…</span></div>
+  <div class="read"><span>System</span><strong id="r-system">—</strong></div>
+  <div class="read"><span>Fuel</span><strong id="r-fuel">—</strong></div>
+  <div class="read"><span>Next</span><strong id="r-next">—</strong></div>
+  <div class="read"><span>Jumps left</span><strong id="r-jumps">—</strong></div>
+  <div class="armctl"><button type="button" id="arm-on" hidden>Arm for 4 hours</button><button type="button" id="arm-off">Disarm</button></div>
+</header>
+<p class="status" id="status" role="status" aria-live="polite">One touch sends one key press to Elite. Nothing here flies the ship for you.</p>
+<main class="deck">
+  <section class="pane jump" aria-label="Jump">
+    <button type="button" class="key big" data-action="HyperSuperCombination">Jump</button>
+    <div class="row">
+      <button type="button" class="key" data-action="TargetNextRouteSystem">Next route target</button>
+      <button type="button" class="key" data-action="Supercruise">Supercruise</button>
+      <button type="button" class="key" data-action="Hyperspace">Hyperspace</button>
+    </div>
+    <div class="row">
+      <button type="button" class="key" data-action="GalaxyMapOpen">Galaxy map</button>
+      <button type="button" class="key" data-action="SystemMapOpen">System map</button>
+      <button type="button" class="key" data-action="ExplorationFSSEnter">System scanner</button>
+    </div>
+  </section>
+  <section class="pane steer" aria-label="Steering">
+    <div class="pad" id="pad" role="application" aria-label="Steering pad. Drag from the center to pitch and yaw."><i id="pad-dot"></i><span class="pad-hint" id="pad-hint">Drag to steer</span></div>
+    <div class="row">
+      <button type="button" class="key" data-action="RollLeftButton">Roll left</button>
+      <button type="button" class="key" data-action="RollRightButton">Roll right</button>
+    </div>
+  </section>
+  <section class="pane throttle" aria-label="Throttle">
+    <h2>Throttle</h2>
+    <div class="row five">
+      <button type="button" class="key" data-action="SetSpeedZero">0</button>
+      <button type="button" class="key" data-action="SetSpeed25">25</button>
+      <button type="button" class="key" data-action="SetSpeed50">50</button>
+      <button type="button" class="key" data-action="SetSpeed75">75</button>
+      <button type="button" class="key" data-action="SetSpeed100">100</button>
+    </div>
+    <div class="row">
+      <button type="button" class="key" data-action="BackwardKey">Slower</button>
+      <button type="button" class="key" data-action="ForwardKey">Faster</button>
+      <button type="button" class="key" data-action="UseBoostJuice">Boost</button>
+    </div>
+  </section>
+  <section class="pane ship" aria-label="Ship">
+    <h2>Ship</h2>
+    <div class="row">
+      <button type="button" class="key" data-action="PrimaryFire">Discovery scan (hold)</button>
+      <button type="button" class="key" data-action="DeployHeatSink">Heat sink</button>
+      <button type="button" class="key" data-action="ToggleCargoScoop">Cargo scoop</button>
+    </div>
+    <div class="row">
+      <button type="button" class="key" data-action="LandingGearToggle">Landing gear</button>
+      <button type="button" class="key" data-action="ShipSpotLightToggle">Lights</button>
+      <button type="button" class="key" data-action="NightVisionToggle">Night vision</button>
+    </div>
+  </section>
+  <section class="pane menu" aria-label="Menus">
+    <h2>Menus</h2>
+    <div class="dpad">
+      <button type="button" class="key up" data-action="UI_Up" aria-label="Up">▲</button>
+      <button type="button" class="key left" data-action="UI_Left" aria-label="Left">◀</button>
+      <button type="button" class="key mid" data-action="UI_Select">Select</button>
+      <button type="button" class="key right" data-action="UI_Right" aria-label="Right">▶</button>
+      <button type="button" class="key down" data-action="UI_Down" aria-label="Down">▼</button>
+    </div>
+    <div class="row">
+      <button type="button" class="key" data-action="UI_Back">Back</button>
+      <button type="button" class="key" data-action="CyclePreviousPanel">Previous tab</button>
+      <button type="button" class="key" data-action="CycleNextPanel">Next tab</button>
+    </div>
+    <div class="row four">
+      <button type="button" class="key" data-action="FocusLeftPanel">Left</button>
+      <button type="button" class="key" data-action="FocusRightPanel">Right</button>
+      <button type="button" class="key" data-action="FocusCommsPanel">Comms</button>
+      <button type="button" class="key" data-action="FocusRadarPanel">Role</button>
+    </div>
+  </section>
+</main>
+<p class="unbound" id="unbound" hidden></p>
+</body>
+</html>

@@ -53,6 +53,7 @@ test('status, trades, layers, live, density and feed toggle', async () => {
     assert.equal((await post.json()).feed.paused, true)
     assert.equal(svc.store.getMeta('feed.paused'), true)
     assert.equal((await fetch(s.base + '/cockpit/galaxy-feed')).status, 405)
+    assert.equal((await fetch(s.base + '/cockpit/galaxy-feed', {method: 'POST', body: JSON.stringify({paused: false}), headers: {Origin: 'https://evil.example'}})).status, 403)
   } finally { await s.close(); svc.stop() }
 })
 
