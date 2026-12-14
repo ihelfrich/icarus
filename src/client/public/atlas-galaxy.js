@@ -45,18 +45,28 @@ async function loadMeta() {
     if (r.ok) { meta = await r.json(); api.drawSoon(); }
   } catch {}
 }
-function colorize(img) {
+// A regional grid fades out toward its own border so it blends into the coarser galaxy grid instead of
+// ending in a hard rectangle. `edge` is {gx0, gy0, width, height}: the tile's origin within the grid and the grid size.
+function edgeFade(edge, px, py) {
+  if (!edge) return 1;
+  const gx = edge.gx0 + px, gy = edge.gy0 + py, feather = .18 * Math.min(edge.width, edge.height);
+  const dist = Math.min(gx, edge.width - 1 - gx, gy, edge.height - 1 - gy), t = Math.max(0, Math.min(1, dist / feather));
+  return t * t * (3 - 2 * t);
+}
+function colorize(img, edge) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
   const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
   for (let i = 0; i < p.length; i += 4) {
     const v = p[i] / 255;
     if (!v) { p[i + 3] = 0; continue; }
+    const px = (i / 4) % c.width, py = Math.floor(i / 4 / c.width), fade = edgeFade(edge, px, py);
+    if (!fade) { p[i + 3] = 0; continue; }
     const t = Math.pow(v, 1.35);
     const lo = [30, 70, 130], mid = [90, 205, 210], hi = [205, 240, 250];
     const [a, b, k] = t < .6 ? [lo, mid, t / .6] : [mid, hi, (t - .6) / .4];
     p[i] = a[0] + (b[0] - a[0]) * k; p[i + 1] = a[1] + (b[1] - a[1]) * k; p[i + 2] = a[2] + (b[2] - a[2]) * k;
-    p[i + 3] = Math.min(220, 30 + 190 * Math.pow(v, .8));
+    p[i + 3] = Math.min(220, 30 + 190 * Math.pow(v, .8)) * fade;
   }
   g.putImageData(d, 0, 0);
   return c;
@@ -68,7 +78,10 @@ function loadTile(grid, tx, ty) {
   fetch(`${api.remotePath('galaxy-density')}?grid=${grid}&tile=${tx},${ty}`, {cache: 'force-cache', signal: AbortSignal.timeout(8000)})
     .then(r => r.ok ? r.json() : Promise.reject(Error('tile')))
     .then(t => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = t.png; }))
-    .then(img => { tiles[grid].set(key, {tx, ty, canvas: colorize(img)}); api.drawSoon(); })
+    .then(img => {
+      const g = meta.grids[grid], edge = grid === 'bubble' ? {gx0: tx * g.tile, gy0: ty * g.tile, width: g.width, height: g.height} : null;
+      tiles[grid].set(key, {tx, ty, canvas: colorize(img, edge)}); api.drawSoon();
+    })
     .catch(() => {})
     .finally(() => { loading.delete(key); });
 }
@@ -127,9 +140,12 @@ function drawLayersOn(ctx, alpha) {
     ctx.globalCompositeOperation = 'lighter';
     for (const cell of layers.heat) {
       const [x, y] = api.screen(cell.position), k = Math.log1p(cell.count) / Math.log1p(max);
-      const r = Math.max(4, Math.max(10, Math.ceil(layers.radius * 2 / 14)) * api.view().s * .55);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(255,190,118,${(.015 + .14 * k) * alpha})`); g.addColorStop(1, 'rgba(255,190,118,0)');
+      // Glows reach well past their cell so neighbours overlap into haze; a gaussian-like falloff and lower
+      // peak keep the summed brightness close to the old, non-overlapping dots.
+      const r = Math.max(6, Math.max(10, Math.ceil(layers.radius * 2 / 14)) * api.view().s * 1.25);
+      const a0 = (.008 + .07 * k) * alpha, g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,190,118,${a0})`); g.addColorStop(.35, `rgba(255,190,118,${a0 * .55})`);
+      g.addColorStop(.7, `rgba(255,190,118,${a0 * .15})`); g.addColorStop(1, 'rgba(255,190,118,0)');
       ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
     ctx.globalCompositeOperation = 'source-over';

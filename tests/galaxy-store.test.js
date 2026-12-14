@@ -62,6 +62,16 @@ test('heat counts scans in cells and station listing carries pad and economy', (
   s.close()
 })
 
+test('a heat cell sits at the count-weighted center of its activity, not on a lattice point', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  s.addHeat({position: [1, 1, 1], kind: 'scan', at: T})
+  s.addHeat({position: [2, 2, 2], kind: 'scan', at: T})
+  s.addHeat({position: [25, 5, 5], kind: 'jump', at: T})
+  const [cell] = s.heatNear({center: [0, 0, 0], radiusLy: 60, cellLy: 40})
+  assert.equal(cell.count, 3)
+  assert.deepEqual(cell.position.map(v => Math.round(v * 100) / 100), [11.67, 5, 5])
+})
+
 test('a market seen before its system gains coordinates once the system arrives', () => {
   const s = openStore({dir: tmp(), now: () => T})
   s.upsertMarket({marketId: 30, systemName: 'Late', stationName: 'L', stationType: 'Outpost', updatedAt: new Date(T).toISOString(), rows: [{commodity: 'gold', buyPrice: 5, sellPrice: 0, stock: 9, demand: 0}]})

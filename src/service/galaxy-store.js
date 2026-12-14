@@ -259,11 +259,14 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3, la
     for (const [r, p] of withinSphere(it, center, radiusLy)) {
       const k = p.map(v => Math.floor(v / size)).join(',')
       let c = cells.get(k)
-      if (!c) cells.set(k, c = {position: p.map(v => (Math.floor(v / size) + 0.5) * size), count: 0, kinds: {}})
+      if (!c) cells.set(k, c = {sum: [0, 0, 0], count: 0, kinds: {}})
       c.count += r.count
       c.kinds[r.kind] = (c.kinds[r.kind] || 0) + r.count
+      for (let i = 0; i < 3; i++) c.sum[i] += p[i] * r.count
     }
-    return [...cells.values()]
+    // Report each cell at the count-weighted center of its activity, so glows follow where explorers are
+    // rather than lining up on the cell lattice.
+    return [...cells.values()].map(({sum, count, kinds}) => ({position: sum.map(v => v / count), count, kinds}))
   }
 
   function unresolvedSystemNames(limit = 10) {
