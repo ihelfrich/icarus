@@ -1,0 +1,96 @@
+{
+ "$schemaRef": "https://eddn.edcd.io/schemas/journal/1",
+ "message": {
+  "timestamp": "2026-12-14T01:18:47Z",
+  "event": "Docked",
+  "StationName": "Baffin Legacy",
+  "StationType": "Orbis",
+  "Taxi": false,
+  "Multicrew": false,
+  "StarSystem": "Eagle Sector SY-R b4-8",
+  "SystemAddress": 18235760390169,
+  "MarketID": 4356479235,
+  "StationFaction": {
+   "Name": "The Dukes of Mikunn",
+   "FactionState": "Expansion"
+  },
+  "StationGovernment": "$government_Feudal;",
+  "StationServices": [
+   "dock",
+   "autodock",
+   "commodities",
+   "contacts",
+   "exploration",
+   "missions",
+   "outfitting",
+   "crewlounge",
+   "rearm",
+   "refuel",
+   "repair",
+   "shipyard",
+   "engineer",
+   "missionsgenerated",
+   "flightcontroller",
+   "stationoperations",
+   "powerplay",
+   "searchrescue",
+   "stationMenu",
+   "shop",
+   "livery",
+   "socialspace",
+   "vistagenomics",
+   "registeringcolonisation"
+  ],
+  "StationEconomy": "$economy_Refinery;",
+  "StationEconomies": [
+   {
+    "Name": "$economy_Refinery;",
+    "Proportion": 5.25
+   },
+   {
+    "Name": "$economy_Extraction;",
+    "Proportion": 5.2
+   },
+   {
+    "Name": "$economy_Industrial;",
+    "Proportion": 3.9
+   },
+   {
+    "Name": "$economy_Military;",
+    "Proportion": 1.2
+   },
+   {
+    "Name": "$economy_HighTech;",
+    "Proportion": 0.85
+   },
+   {
+    "Name": "$economy_Agri;",
+    "Proportion": 0.6
+   },
+   {
+    "Name": "$economy_Tourism;",
+    "Proportion": 0.55
+   }
+  ],
+  "DistFromStarLS": 17.333776,
+  "LandingPads": {
+   "Small": 8,
+   "Medium": 13,
+   "Large": 5
+  },
+  "horizons": true,
+  "odyssey": true,
+  "StarPos": [
+   -2035.65625,
+   86.40625,
+   6692.46875
+  ]
+ },
+ "header": {
+  "softwareName": "E:D Market Connector [Windows]",
+  "softwareVersion": "6.1.2",
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "gatewayTimestamp": "2026-12-14T01:18:48.486803Z"
+ }
+}

@@ -1,0 +1,48 @@
+{
+ "header": {
+  "softwareName": "EDDiscovery",
+  "softwareVersion": "20.1.0.0",
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "gatewayTimestamp": "2026-12-14T01:20:03.218639Z"
+ },
+ "$schemaRef": "https://eddn.edcd.io/schemas/navroute/1",
+ "message": {
+  "timestamp": "2026-12-14T01:20:01Z",
+  "event": "NavRoute",
+  "Route": [
+   {
+    "StarSystem": "Aucofs UA-L d9-65",
+    "SystemAddress": 2243189246547,
+    "StarPos": [
+     -3246.8125,
+     -173.84375,
+     2370.25
+    ],
+    "StarClass": "N"
+   },
+   {
+    "StarSystem": "Aucofs RJ-O d7-66",
+    "SystemAddress": 2277599300163,
+    "StarPos": [
+     -3020.75,
+     -192.21875,
+     2181.46875
+    ],
+    "StarClass": "N"
+   },
+   {
+    "StarSystem": "Aucofs MI-Q d6-47",
+    "SystemAddress": 1624781064763,
+    "StarPos": [
+     -2918.34375,
+     -135.90625,
+     2098.25
+    ],
+    "StarClass": "N"
+   }
+  ],
+  "odyssey": true,
+  "horizons": true
+ }
+}

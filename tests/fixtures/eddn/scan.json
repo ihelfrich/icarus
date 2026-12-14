@@ -1,0 +1,51 @@
+{
+ "$schemaRef": "https://eddn.edcd.io/schemas/journal/1",
+ "header": {
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "softwareName": "EDO Materials Helper",
+  "softwareVersion": "3.16.5",
+  "gatewayTimestamp": "2026-12-14T01:18:47.589890Z"
+ },
+ "message": {
+  "timestamp": "2026-12-13T20:46:53Z",
+  "event": "Scan",
+  "horizons": true,
+  "odyssey": true,
+  "ScanType": "Detailed",
+  "BodyName": "Prua Phoe LM-J b27-13 B",
+  "BodyID": 2,
+  "Parents": [
+   {
+    "Null": 0
+   }
+  ],
+  "StarSystem": "Prua Phoe LM-J b27-13",
+  "SystemAddress": 29188462294761,
+  "DistanceFromArrivalLS": 29734.840811,
+  "Radius": 168250368,
+  "SurfaceTemperature": 1223,
+  "SemiMajorAxis": 4934089779853.82,
+  "Eccentricity": 0.349287,
+  "OrbitalInclination": 0.014213,
+  "Periapsis": 338.26338,
+  "OrbitalPeriod": 15692960023.880005,
+  "AscendingNode": 88.670086,
+  "MeanAnomaly": 192.146353,
+  "RotationPeriod": 97627.309944,
+  "AxialTilt": 0,
+  "WasDiscovered": false,
+  "WasMapped": false,
+  "StarType": "T",
+  "Subclass": 1,
+  "StellarMass": 0.089844,
+  "AbsoluteMagnitude": 14.657639,
+  "Age_MY": 3106,
+  "Luminosity": "V",
+  "StarPos": [
+   -5195.59375,
+   -393.15625,
+   11053.6875
+  ]
+ }
+}

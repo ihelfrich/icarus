@@ -1,0 +1,32 @@
+{
+ "$schemaRef": "https://eddn.edcd.io/schemas/codexentry/1",
+ "message": {
+  "timestamp": "2026-12-14T01:19:07Z",
+  "event": "CodexEntry",
+  "EntryID": 2440205,
+  "Name": "$Codex_Ent_Shrubs_02_M_Name;",
+  "SubCategory": "$Codex_SubCategory_Organic_Structures;",
+  "Category": "$Codex_Category_Biology;",
+  "Region": "$Codex_RegionName_18;",
+  "System": "Taurus Dark Region DQ-Y c11",
+  "SystemAddress": 3107442299506,
+  "BodyID": 33,
+  "Latitude": 3.371238,
+  "Longitude": -165.715469,
+  "horizons": true,
+  "odyssey": true,
+  "StarPos": [
+   -55.21875,
+   -106.71875,
+   -504.40625
+  ],
+  "BodyName": "Taurus Dark Region DQ-Y c11 10 a"
+ },
+ "header": {
+  "softwareName": "E:D Market Connector [Windows]",
+  "softwareVersion": "6.1.2",
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "gatewayTimestamp": "2026-12-14T01:19:09.428373Z"
+ }
+}
