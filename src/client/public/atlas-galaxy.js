@@ -21,7 +21,8 @@ const layer = id => !el(id) || el(id).checked;
 let meta = null, metaTried = 0;
 const tiles = {galaxy: new Map(), bubble: new Map()}, loading = new Set();
 let layers = null, layersKey = '', layersBusy = false, layersTimer = 0;
-let trades = [], selectedTrade = null, tradesBusy = false;
+let trades = [], loops = [], selectedTrade = null, selectedLoop = null, tradesBusy = false;
+const alerted = new Set(); let watchTimer = null;
 let galaxyCenter = null, galaxyCenterName = '';
 let travels = null;
 let planned = null, planBusy = false, selectedStop = null, planReached = -1, planSystem;
@@ -309,11 +310,12 @@ function drawPlan(ctx) {
 
 // ---------- trades ----------
 function drawTrades(ctx) {
-  if (!trades.length || !layer('layerTrades')) return;
-  const top = trades.slice(0, 10), maxGross = Math.max(...top.map(t => t.gross));
+  if ((!trades.length && !selectedTrade) || !layer('layerTrades')) return;
+  const top = trades.slice(0, 10); for (const extra of [selectedTrade, selectedLoop?.back]) if (extra && !top.includes(extra)) top.push(extra);
+  const maxGross = Math.max(...top.map(t => t.gross));
   ctx.save(); ctx.lineCap = 'round';
   for (const t of [...top].reverse()) {
-    const a = api.screen(t.seller.coordinates), b = api.screen(t.buyer.coordinates), chosen = t === selectedTrade;
+    const a = api.screen(t.seller.coordinates), b = api.screen(t.buyer.coordinates), chosen = t === selectedTrade || t === selectedLoop?.back;
     const age = (Date.now() - Date.parse(t.olderQuoteAt || '')) / 86400000, fresh = n(age) ? Math.max(.35, 1 - age / 14) : .5;
     const mx = (a[0] + b[0]) / 2 - (b[1] - a[1]) * .18, my = (a[1] + b[1]) / 2 + (b[0] - a[0]) * .18;
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(mx, my, b[0], b[1]);
@@ -325,6 +327,53 @@ function drawTrades(ctx) {
   ctx.restore();
 }
 const commodityLabel = id => String(id || '').toUpperCase();
+const money = v => v >= 1e6 ? `${(v / 1e6).toFixed(2)}M cr` : `${format(v)} cr`;
+function renderLoops() {
+  const box = el('gloop-results'); box.replaceChildren();
+  if (!loops.length) return;
+  const head = set('p', `Round trips: ${loops.length} station pair${loops.length === 1 ? '' : 's'} with cargo both ways.`); head.className = 'gplan-behind'; box.append(head);
+  for (const l of loops.slice(0, 5)) {
+    const card = set('section'); card.className = 'corridor-card gloop-card'; card.setAttribute('aria-current', String(l === selectedLoop));
+    const pick = set('button'); pick.type = 'button'; pick.setAttribute('aria-label', `Show the round trip between ${l.out.seller.station} and ${l.out.buyer.station}`);
+    const title = set('span', `ROUND TRIP · ${money(l.gross)} PER LOOP`); title.className = 'gtrade-commodity';
+    const route = set('span'); route.className = 'corridor-route'; route.append(set('span', l.out.seller.station), set('i', '⇄'), set('span', l.out.buyer.station));
+    const legs = set('span'); legs.className = 'gloop-legs';
+    legs.append(set('span', `Out: ${commodityLabel(l.out.commodity)} · ${money(l.out.gross)} · ${format(l.out.tonnes)} t`), set('span', `Back: ${commodityLabel(l.back.commodity)} · ${money(l.back.gross)} · ${format(l.back.tonnes)} t`));
+    const note = set('span', `${l.out.seller.system} ⇄ ${l.out.buyer.system} · ${format(l.betweenLy)} ly apart · oldest quote ${reportAge(l.olderQuoteAt)}`); note.className = 'corridor-note';
+    pick.append(title, route, legs, note);
+    pick.addEventListener('click', () => { selectedLoop = l; selectedTrade = l.out; for (const c of box.children) c.setAttribute?.('aria-current', String(c === card)); for (const c of el('gtrade-results').children) c.setAttribute('aria-current', 'false'); api.drawSoon(); });
+    const actions = set('div'); actions.className = 'corridor-actions';
+    for (const [label, offer] of [['Copy first stop', l.out.seller], ['Copy second stop', l.out.buyer]]) {
+      const b = set('button', label); b.type = 'button';
+      b.addEventListener('click', async () => { const ok = await api.copySystemName(offer.system); put('gtrade-status', ok ? `Copied ${offer.system}. Paste it into Elite’s Galaxy Map and plot the route there.` : `Copy unavailable. Enter ${offer.system} in Elite’s Galaxy Map.`); });
+      actions.append(b);
+    }
+    card.append(pick, actions); box.append(card);
+  }
+}
+// ---------- trade alerts ----------
+// While the box is ticked the ranking reruns every five minutes with the panel's own settings; a trade that
+// clears the threshold is announced once on the map.
+function announce(found) {
+  if (!found.length) return;
+  const body = el('galert-body'); body.replaceChildren();
+  for (const t of found.slice(0, 3)) {
+    const b = set('button'); b.type = 'button'; b.className = 'galert-row';
+    b.append(set('strong', `${commodityLabel(t.commodity)} · ${money(t.gross)}`), set('span', `${t.seller.station} → ${t.buyer.station} · ${format(t.betweenLy)} ly apart`));
+    b.addEventListener('click', () => { selectedLoop = null; selectedTrade = t; api.drawSoon(); lookAt([0, 1, 2].map(i => (t.seller.coordinates[i] + t.buyer.coordinates[i]) / 2), Math.max(20, t.betweenLy)); });
+    body.append(b);
+  }
+  if (found.length > 3) body.append(set('p', `and ${found.length - 3} more in the list.`));
+  el('galert').hidden = false;
+}
+function watchChanged() {
+  const on = el('gwatch-on').checked;
+  try { localStorage.setItem('atlas.watch', JSON.stringify({on, min: Number(el('gwatch-min').value)})); } catch {}
+  clearInterval(watchTimer); watchTimer = null; alerted.clear();
+  if (!on) { el('galert').hidden = true; return; }
+  watchTimer = setInterval(() => { if (!document.hidden) findTrades(true); }, 300000);
+  findTrades(true);
+}
 function renderTrades(result) {
   const box = el('gtrade-results'); box.replaceChildren();
   if (!trades.length) { box.append(set('p', 'No positive spread among reported markets within this radius and age. Widen the radius or allow older reports.')); return; }
@@ -339,7 +388,7 @@ function renderTrades(result) {
     math.append(set('span', `${format(t.spread)} cr/t`), set('strong', `${format(t.gross)} cr gross`), set('span', `${format(t.tonnes)} t`), set('span', t.directPathLy == null ? `${format(t.betweenLy)} ly apart` : `${format(t.directPathLy)} ly path`), set('span', `${format(t.returnPct)}% return`));
     const note = set('span', `${t.seller.system} → ${t.buyer.system} · pads ${padName(t.seller.pad)} / ${padName(t.buyer.pad)} · ${reportAge(t.seller.updatedAt)} / ${reportAge(t.buyer.updatedAt)}`); note.className = 'corridor-note';
     pick.append(head, route, math, note);
-    pick.addEventListener('click', () => { selectedTrade = t; for (const c of box.children) c.setAttribute('aria-current', String(c === card)); api.drawSoon(); });
+    pick.addEventListener('click', () => { selectedLoop = null; selectedTrade = t; for (const c of el('gloop-results').children) c.setAttribute?.('aria-current', 'false'); for (const c of box.children) c.setAttribute('aria-current', String(c === card)); api.drawSoon(); });
     const actions = set('div'); actions.className = 'corridor-actions';
     for (const [label, offer] of [['Copy buy stop', t.seller], ['Copy sell stop', t.buyer]]) {
       const b = set('button', label); b.type = 'button';
@@ -349,21 +398,22 @@ function renderTrades(result) {
     card.append(pick, actions); box.append(card);
   }
 }
-async function findTrades() {
+async function findTrades(quiet = false) {
   if (tradesBusy) return;
   const c = galaxyCenter || pos(api.data().position);
-  if (!c) { put('gtrade-status', 'No recorded ship position. Center on a system first.'); return; }
+  if (!c) { if (!quiet) put('gtrade-status', 'No recorded ship position. Center on a system first.'); return; }
   tradesBusy = true; el('gtrade-find').disabled = true;
-  put('gtrade-status', `Ranking every reported commodity within ${el('gtrade-radius').value} ly of ${galaxyCenterName || api.data().system || 'your ship'}…`);
+  if (!quiet) put('gtrade-status', `Ranking every reported commodity within ${el('gtrade-radius').value} ly of ${galaxyCenterName || api.data().system || 'your ship'}…`);
   try {
     const q = new URLSearchParams({x: c[0].toFixed(3), y: c[1].toFixed(3), z: c[2].toFixed(3), radius: el('gtrade-radius').value, cargo: el('gtrade-cargo').value, pad: el('gtrade-pad').value,
       days: el('gtrade-days').value, fill: el('gtrade-fill').value, rank: el('gtrade-rank').value, carriers: el('gtrade-carriers').checked ? '1' : '0'});
     const r = await fetch(`${api.remotePath('galaxy-trades')}?${q}`, {cache: 'no-store', signal: AbortSignal.timeout(12000)});
     const body = await r.json(); if (!r.ok) throw Error(body.error || 'Trades unavailable');
-    trades = body.pairs || []; selectedTrade = trades[0] || null;
+    trades = body.pairs || []; loops = body.loops || []; selectedLoop = null; selectedTrade = trades[0] || null;
+    if (el('gwatch-on').checked) announce(window.AtlasPlan.tradeAlerts(trades, Number(el('gwatch-min').value) || 0, alerted));
     put('gtrade-status', `${trades.length ? trades.length + ' best' : 'No'} trades across ${body.commodities.length} commodities with reports in the last ${body.maxAgeDays} day${body.maxAgeDays === 1 ? '' : 's'} · ${body.candidatePairs.toLocaleString()} positive spreads considered · ${new Date(body.checkedAt).toLocaleTimeString()}. Reported prices, not guaranteed profit.`);
-    renderTrades(body); api.drawSoon();
-  } catch (e) { put('gtrade-status', `Trade ranking unavailable: ${e.message}.`); }
+    renderLoops(); renderTrades(body); api.drawSoon();
+  } catch (e) { if (!quiet) put('gtrade-status', `Trade ranking unavailable: ${e.message}.`); }
   finally { tradesBusy = false; el('gtrade-find').disabled = false; }
 }
 
@@ -511,7 +561,7 @@ function drawLayers(ctx) {
 function afterDraw() { scheduleLayers(); if (!rafId) drawTracers(performance.now()); }
 
 // ---------- wiring ----------
-el('gtrade-find').addEventListener('click', findTrades);
+el('gtrade-find').addEventListener('click', () => findTrades());
 el('gcenter-go').addEventListener('click', centerOn);
 el('gcenter-name').addEventListener('keydown', e => { if (e.key === 'Enter') centerOn(); });
 el('gcenter-ship').addEventListener('click', backToShip);
@@ -522,6 +572,10 @@ for (const id of ['layerDensity', 'layerLanes', 'layerHeat', 'layerStations', 's
   if (id === 'layerLive') { if (!layer('layerLive')) { tracers = []; drawTracers(performance.now()); } else pollLive(); }
   scheduleLayers(); api.drawSoon();
 });
+el('gwatch-on').addEventListener('change', watchChanged);
+el('gwatch-min').addEventListener('change', () => { if (el('gwatch-on').checked) watchChanged(); });
+el('galert-close').addEventListener('click', () => { el('galert').hidden = true; });
+try { const w = JSON.parse(localStorage.getItem('atlas.watch') || 'null'); if (w && Number.isFinite(w.min)) { el('gwatch-min').value = w.min; if (w.on) { el('gwatch-on').checked = true; setTimeout(watchChanged, 4000); } } } catch {}
 el('gplan-type').addEventListener('change', planTypeChanged);
 document.querySelector('.route-plan').addEventListener('toggle', () => { const r = api.data().routeProfile?.maxJumpRange; if (!el('gplan-range').value && r) el('gplan-range').value = (Math.floor(r * 10) / 10).toFixed(1); });
 el('gplan-load').addEventListener('click', planRoute);

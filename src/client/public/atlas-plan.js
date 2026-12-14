@@ -28,7 +28,19 @@
     } catch { return null }
   }
 
-  const api = {progress, restore}
+  // Trades at or above the threshold that have not been announced yet, richest first. `seen` is updated.
+  function tradeAlerts (pairs, minGross, seen) {
+    const out = []
+    for (const p of pairs) {
+      if (!(p.gross >= minGross)) continue
+      const key = [p.commodity, p.seller.marketId ?? p.seller.station, p.buyer.marketId ?? p.buyer.station].join('|')
+      if (seen.has(key)) continue
+      seen.add(key); out.push(p)
+    }
+    return out.sort((a, b) => b.gross - a.gross)
+  }
+
+  const api = {progress, restore, tradeAlerts}
   if (typeof module === 'object' && module.exports) module.exports = api
   else root.AtlasPlan = api
 })(typeof self !== 'undefined' ? self : this)

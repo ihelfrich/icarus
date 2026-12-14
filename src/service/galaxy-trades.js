@@ -21,7 +21,26 @@ function bestTrades(store, {center, radiusLy, cargo, pad, maxAgeDays = 7, fill =
     const key = [p.commodity, p.buyer.system, p.buyer.station].join('|').toLowerCase()
     return !seen.has(key) && seen.add(key)
   })
-  return {pairs: distinct.slice(0, limit), commodities, candidatePairs, checkedAt: new Date().toISOString()}
+  return {pairs: distinct.slice(0, limit), loops: bestLoops(pairs), commodities, candidatePairs, checkedAt: new Date().toISOString()}
 }
 
-module.exports = {bestTrades}
+// Round trips: for each pair of stations, the best cargo out and the best cargo back, so the hold is never
+// empty. A loop is listed once, with the richer leg as the way out.
+function bestLoops(pairs, limit = 10) {
+  const id = o => o.marketId ?? `${o.system}|${o.station}`.toLowerCase()
+  const best = new Map()
+  for (const p of pairs) {
+    const key = id(p.seller) + '>' + id(p.buyer), held = best.get(key)
+    if (!held || p.gross > held.gross) best.set(key, p)
+  }
+  const loops = []
+  for (const [key, out] of best) {
+    const [a, b] = key.split('>'), back = best.get(b + '>' + a)
+    if (!back || out.gross < back.gross || (out.gross === back.gross && a > b)) continue
+    loops.push({out, back, gross: out.gross + back.gross, capital: Math.max(out.capital, back.capital), betweenLy: Math.round(out.betweenLy * 100) / 100,
+      olderQuoteAt: [out.olderQuoteAt, back.olderQuoteAt].filter(Boolean).sort()[0] || null})
+  }
+  return loops.sort((x, y) => y.gross - x.gross || x.betweenLy - y.betweenLy).slice(0, limit)
+}
+
+module.exports = {bestTrades, bestLoops}

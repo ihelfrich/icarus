@@ -42,3 +42,28 @@ test('one buyer of one commodity appears once, with its best seller, so near-dup
   const r = bestTrades(s, {center: [0, 0, 0], radiusLy: 50, cargo: 100, pad: 2})
   assert.deepEqual(r.pairs.map(p => [p.commodity, p.seller.station, p.buyer.station]), [['gold', 'A', 'B'], ['tea', 'A', 'B']])
 })
+
+test('a loop pairs the best outbound cargo with the best cargo for the way back', () => {
+  const s = seeded(), later = new Date(T + 60000).toISOString()
+  s.upsertSystem({systemAddress: 3, name: 'Gamma', position: [0, 10, 0]})
+  s.upsertStation({marketId: 3, systemAddress: 3, stationType: 'Coriolis'})
+  // B sells silver and wine that A buys: silver is the better return cargo. Gamma sells to A but buys nothing from it.
+  s.upsertMarket({marketId: 2, systemName: 'Beta', stationName: 'B', stationType: 'Coriolis', updatedAt: later, rows: [
+    {commodity: 'gold', buyPrice: 0, sellPrice: 9600, stock: 0, demand: 500},
+    {commodity: 'silver', buyPrice: 4000, sellPrice: 0, stock: 500, demand: 0},
+    {commodity: 'wine', buyPrice: 200, sellPrice: 0, stock: 500, demand: 0}]})
+  s.upsertMarket({marketId: 1, systemName: 'Alpha', stationName: 'A', stationType: 'Coriolis', updatedAt: later, rows: [
+    {commodity: 'gold', buyPrice: 9000, sellPrice: 0, stock: 500, demand: 0},
+    {commodity: 'silver', buyPrice: 0, sellPrice: 4300, stock: 0, demand: 500},
+    {commodity: 'wine', buyPrice: 0, sellPrice: 250, stock: 0, demand: 500},
+    {commodity: 'beer', buyPrice: 0, sellPrice: 900, stock: 0, demand: 500}]})
+  s.upsertMarket({marketId: 3, systemName: 'Gamma', stationName: 'G', stationType: 'Coriolis', updatedAt: later, rows: [
+    {commodity: 'beer', buyPrice: 100, sellPrice: 0, stock: 500, demand: 0}]})
+  const r = bestTrades(s, {center: [0, 0, 0], radiusLy: 50, cargo: 100, pad: 2})
+  assert.equal(r.loops.length, 1)
+  const loop = r.loops[0]
+  assert.deepEqual([loop.out.commodity, loop.out.seller.station, loop.out.buyer.station], ['gold', 'A', 'B'])
+  assert.deepEqual([loop.back.commodity, loop.back.seller.station, loop.back.buyer.station], ['silver', 'B', 'A'])
+  assert.equal(loop.gross, 60000 + 30000)
+  assert.equal(loop.betweenLy, 10)
+})

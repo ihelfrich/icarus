@@ -90,13 +90,15 @@
     document.documentElement.classList.toggle('skin-terminal', api.terminal)
     document.documentElement.classList.toggle('embed', api.embed)
     if (api.terminal) {
+      // Set raw while drawing something whose color is data (a star's real color), not palette.
+      api.raw = false
       api.rgb = mapRgb
       api.color = mapColor
       // Everything the atlas draws goes through these three properties and gradient stops.
       const proto = CanvasRenderingContext2D.prototype
       for (const prop of ['fillStyle', 'strokeStyle', 'shadowColor']) {
         const d = Object.getOwnPropertyDescriptor(proto, prop)
-        Object.defineProperty(proto, prop, {...d, set (v) { d.set.call(this, typeof v === 'string' ? mapColor(v) : v) }})
+        Object.defineProperty(proto, prop, {...d, set (v) { d.set.call(this, typeof v === 'string' && !api.raw ? mapColor(v) : v) }})
       }
       const stop = CanvasGradient.prototype.addColorStop
       CanvasGradient.prototype.addColorStop = function (offset, color) { return stop.call(this, offset, mapColor(color)) }

@@ -32,3 +32,13 @@ test('a saved route is restored only when it is well formed and recent', () => {
   assert.equal(restore(JSON.stringify({plan, reached: 0}), Date.parse('2027-02-01T00:00:00Z')), null)
   assert.equal(restore(null, now), null)
 })
+
+test('trade alerts fire once per trade that clears the threshold', () => {
+  const {tradeAlerts} = require('../src/client/public/atlas-plan')
+  const pair = (commodity, gross, s, b) => ({commodity, gross, seller: {marketId: s}, buyer: {marketId: b}})
+  const pairs = [pair('gold', 1500000, 1, 2), pair('tea', 400000, 1, 2), pair('silver', 2000000, 3, 4)]
+  const seen = new Set()
+  assert.deepEqual(tradeAlerts(pairs, 1000000, seen).map(p => p.commodity), ['silver', 'gold'])
+  assert.deepEqual(tradeAlerts(pairs, 1000000, seen), [])
+  assert.deepEqual(tradeAlerts([...pairs, pair('gold', 1200000, 5, 2)], 1000000, seen).map(p => p.seller.marketId), [5])
+})

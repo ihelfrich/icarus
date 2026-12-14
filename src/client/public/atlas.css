@@ -110,3 +110,12 @@ body.map-focus .mast,body.map-focus .telemetry,body.map-focus .route-insight,bod
 .gplan-stop.next{box-shadow:inset 3px 0 0 var(--copper);background:#ffffff10}
 .gplan-behind{margin:0 0 4px;font:11px ui-monospace,monospace;color:#afc9d2}
 .route-plan .corridor-actions{flex-wrap:wrap}
+.gwatch{display:flex;align-items:center;gap:6px;margin:8px 0;font-size:12px}
+.gwatch label{display:flex;align-items:center;gap:6px}
+.gwatch input[type=number]{width:9ch}
+.gloop-card .gtrade-commodity{color:var(--mint)}
+.gloop-legs{display:grid;gap:2px;font-size:12px;color:#afc9d2}
+.galert{position:absolute;z-index:5;right:76px;bottom:64px;width:min(300px,calc(100% - 100px));padding:10px 34px 10px 12px;background:linear-gradient(135deg,#123a2ef2,#0a241ce8);border:1px solid #5fae8c;border-top:2px solid var(--mint);box-shadow:0 15px 32px #020b1599;color:var(--text);animation:brief-in .35s ease-out}
+.galert button#galert-close{position:absolute;right:6px;top:6px;min-width:0;padding:2px 7px}
+.galert .galert-row{display:block;width:100%;text-align:left;margin-top:6px;padding:6px 8px;clip-path:none!important;font-size:12px}
+.galert .galert-row strong{display:block;color:var(--mint)}

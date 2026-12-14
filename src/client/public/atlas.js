@@ -227,6 +227,17 @@ function draw(){
   const marketBuy=row.markets?.some(offer=>offer.side==='imports'),marketSell=row.markets?.some(offer=>offer.side==='exports');
   const color=mode==='nearby'&&row.manualOrigin?C.community:row.current?C.current:row.community?C.community:row.markets?.length?(marketSell&&!marketBuy?C.marketSell:C.marketBuy):row.ports?.length?C.survey:row.communityNearby&&!row.completed&&!row.survey&&!n(row.jump)?C.nearby:visibleLayer('layerFuel')&&row.scoopable===true?C.fuel:row.survey?.candidates>0&&visibleLayer('layerSurvey')?C.survey:n(row.jump)?C.route:C.history;
   if(row.key===selected||row.current||row.manualOrigin||row.community){for(const ring of [radi+8,radi+18]){ctx.beginPath();ctx.arc(x,y,ring,0,Math.PI*2);ctx.strokeStyle=color;ctx.globalAlpha=ring===radi+8 ? .8 : .22;ctx.lineWidth=ring===radi+8 ? 1.6 : 1;ctx.stroke()}ctx.globalAlpha=1;}
+  const star=mode==='nearby'&&row.communityNearby&&!row.current&&!row.manualOrigin&&!row.ports?.length&&!row.markets?.length&&visibleLayer('layerStarClass')?window.AtlasStars?.starStyle(row.nearbyStar):null;
+  if(star){ // real star: its own color and relative size, bypassing the palette
+   const sr=Math.max(2.2,3.6*star.size*(plane==='3d'?Math.max(.6,Math.min(1.5,1-o.depth/600)):1)),skin=window.AtlasSkin;if(skin)skin.raw=true;
+   try{const glow=ctx.createRadialGradient(x,y,0,x,y,sr*3.2),[r,g,b]=star.rgb;glow.addColorStop(0,`rgba(${r},${g},${b},.55)`);glow.addColorStop(.35,`rgba(${r},${g},${b},.16)`);glow.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(x,y,sr*3.2,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=star.class==='H'?'#07040c':star.color;ctx.beginPath();ctx.arc(x,y,sr,0,Math.PI*2);ctx.fill();
+    if(star.class==='H'||star.class==='N'||star.class==='D'){ctx.strokeStyle=star.class==='H'?'rgba(255,190,120,.9)':star.color;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,sr+2.5,0,Math.PI*2);ctx.stroke();}
+    else{ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.arc(x,y,sr*.42,0,Math.PI*2);ctx.fill();}
+   }finally{if(skin)skin.raw=false;}
+   continue;
+  }
   ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=row.current||row.community?24:row.communityNearby?8:10;ctx.beginPath();if(row.ports?.length&&!row.current&&!row.community){ctx.moveTo(x,y-radi-1);ctx.lineTo(x+radi+1,y);ctx.lineTo(x,y+radi+1);ctx.lineTo(x-radi-1,y);ctx.closePath();}else ctx.arc(x,y,radi,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
   if(mode==='nearby'&&row.communityNearby&&!row.current&&!row.manualOrigin){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle='#8ecce452';ctx.lineWidth=1;ctx.stroke();}
   if(row.markets?.length){ctx.beginPath();ctx.arc(x,y,radi+6,0,Math.PI*2);ctx.strokeStyle=marketBuy&&marketSell?C.marketSell:color;ctx.lineWidth=2;ctx.stroke();}
@@ -582,6 +593,7 @@ for(const b of document.querySelectorAll('[data-plane]'))b.addEventListener('cli
  plane=b.dataset.plane;for(const t of document.querySelectorAll('[data-plane]'))t.setAttribute('aria-pressed',String(t===b));
  put('axes',planes[plane][2]);fitPending=true;drawSoon();
 });
+el('layerStarClass').addEventListener('change',drawSoon);
 for(const id of ['layerRoute','layerHistory','layerFuel','layerSurvey','layerLabels','layerPorts','layerMarket','layerNearby'])el(id).addEventListener('change',()=>{if(id==='layerPorts'||id==='layerMarket'||id==='layerNearby'){el('rows').dataset.key='';renderList();fitPending=true;}drawSoon();});
 el('search').addEventListener('input',renderList);el('fit').addEventListener('click',()=>{fitPending=true;drawSoon();});
 el('zoomIn').addEventListener('click',()=>zoomAt(1.35));el('zoomOut').addEventListener('click',()=>zoomAt(1/1.35));
