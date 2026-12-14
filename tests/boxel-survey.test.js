@@ -36,7 +36,7 @@ test('the survey lists indices that must exist and that neither database holds, 
     calls.push(String(url))
     if (String(url).includes('edsm.net')) { const prefix = new URL(url).searchParams.get('systemName'); return {ok: true, json: async () => (edsm[prefix] || []).map(i => ({name: prefix + i}))} }
     const body = JSON.parse(init.body), raw = o => JSON.stringify(o).replace(/"id64":"(\d+)"/g, '"id64":$1')
-    if (body.reference_system) return {ok: true, text: async () => raw({count: near.length, results: near})}
+    if ((body.filters.distance.max === '60' && !body.reference_system)) return {ok: true, text: async () => raw({count: near.length, results: near})}
     // The region around a cube also returns a second name for the same cube and a system from the cube next door.
     return {ok: true, text: async () => raw({count: 2, results: [{name: 'Alias QQ-Q d9-3', id64: id(3, 3), x: 0, y: 0, z: 0}, {name: 'Other ZZ-Z d1-9', id64: id(3, 9, 2n), x: 0, y: 0, z: 0}]})}
   }
@@ -55,7 +55,7 @@ test('the survey lists indices that must exist and that neither database holds, 
 
 test('a cell is left out when either database fails, so a failure never looks like an empty database', async () => {
   const near = [{name: 'Test AB-C d1-5', id64: '3', x: 1, y: 1, z: 1}]
-  const fetchImpl = async (url, init) => String(url).includes('edsm.net') ? {ok: false, status: 429, json: async () => ({})} : {ok: true, text: async () => JSON.stringify({count: 1, results: JSON.parse(init.body).reference_system ? near : []})}
+  const fetchImpl = async (url, init) => String(url).includes('edsm.net') ? {ok: false, status: 429, json: async () => ({})} : {ok: true, text: async () => JSON.stringify({count: 1, results: (JSON.parse(init.body).filters.distance.max === '60' && !JSON.parse(init.body).reference_system) ? near : []})}
   const out = await createSurvey({fetchImpl, sleep: async () => {}})({system: 'Home', position: [0, 0, 0], radiusLy: 60})
   assert.deepEqual(out.cells, []); assert.equal(out.failed, 1)
 })
@@ -71,7 +71,7 @@ test('EDSM is asked one cube at a time, a refusal is retried once, and answers a
   const near = [{name: 'Test AB-C d1-5', id64: '3', x: 1, y: 1, z: 1}]
   let edsmCalls = 0, live = 0, peak = 0; const waits = []
   const fetchImpl = async (url, init) => {
-    if (!String(url).includes('edsm.net')) return {ok: true, text: async () => JSON.stringify({count: 1, results: JSON.parse(init.body).reference_system ? near : []})}
+    if (!String(url).includes('edsm.net')) return {ok: true, text: async () => JSON.stringify({count: 1, results: (JSON.parse(init.body).filters.distance.max === '60' && !JSON.parse(init.body).reference_system) ? near : []})}
     edsmCalls++; live++; peak = Math.max(peak, live); await new Promise(r => setImmediate(r)); live--
     return edsmCalls === 1 ? {ok: false, status: 429, json: async () => ({})} : {ok: true, json: async () => [{name: 'Test AB-C d1-2'}]}
   }
@@ -97,8 +97,8 @@ test('scope picks the cube sizes: small cubes for certain reach, massive cubes c
     const u = String(url)
     if (u.includes('edsm.net')) return {ok: true, json: async () => []}
     if (u.includes('field_values/system_names')) { const q = new URL(u).searchParams.get('q'); lookups.push(q); return {ok: true, json: async () => ({min_max: q === 'Huge AA-A g1-1' ? [{name: 'Huge AA-A g1-1'}, {name: 'Huge AA-A g1-10'}] : [{name: q + '0'}]})} }
-    const body = JSON.parse(init.body); if (!body.reference_system) regions.push(body.filters.distance.max)
-    return {ok: true, text: async () => JSON.stringify({count: 0, results: body.reference_system ? near : []}).replace(/"id64":"(\d+)"/g, '"id64":$1')}
+    const body = JSON.parse(init.body); if (!(body.filters.distance.max === '60' && !body.reference_system)) regions.push(body.filters.distance.max)
+    return {ok: true, text: async () => JSON.stringify({count: 0, results: (body.filters.distance.max === '60' && !body.reference_system) ? near : []}).replace(/"id64":"(\d+)"/g, '"id64":$1')}
   }
   const survey = createSurvey({fetchImpl, sleep: async () => {}})
   const small = await survey({system: 'Home', position: [0, 0, 0], radiusLy: 60, jumpRange: 1e6, scope: 'reach'})

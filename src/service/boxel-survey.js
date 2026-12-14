@@ -95,7 +95,7 @@ function createSurvey({fetchImpl = fetch, now = () => Date.now(), sleep = ms => 
     const key = [String(system).toLowerCase(), radiusLy, scope, Math.round(jumpRange || 0)].join('|'), hit = cache.get(key)
     if (hit && now() - hit.at < 3600000) return hit.data
     let near
-    try { near = (await paged({filters: {distance: {min: '0', max: String(radiusLy)}}, sort: [{distance: {direction: 'asc'}}], reference_system: system}, 3)).all }
+    try { near = (await paged({filters: {distance: {min: '0', max: String(radiusLy)}}, sort: [{distance: {direction: 'asc'}}], reference_coords: {x: position[0], y: position[1], z: position[2]}}, 3)).all }
     catch (e) { throw e.status ? e : fail(502, 'Spansh did not answer. Try again in a moment.') }
     // A cube is keyed by its position, not its name: where a named sector overlaps the generated grid, one cube holds
     // systems under two names that share a single numbering.

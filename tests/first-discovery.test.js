@@ -47,7 +47,7 @@ test('the finder pages the nearby systems, samples the ring and ranks regions by
   const calls = []
   const fetchImpl = async (url, init) => {
     const body = JSON.parse(init.body); calls.push(body)
-    if (body.reference_system) {
+    if (body.size === 500) {
       const page = body.page === 0 ? [sys('Near Blank', 4, undefined), sys('Near Scanned', 6, [star('G'), star('M')])] : []
       return {ok: true, json: async () => ({count: 2, results: page})}
     }
@@ -59,7 +59,7 @@ test('the finder pages the nearby systems, samples the ring and ranks regions by
   const out = await find({system: 'Home', position: [0, 0, 1000], radiusLy: 60, jumpRange: 50})
   assert.deepEqual(out.candidates.map(c => c.name), ['Near Blank']); assert.equal(out.checked, 2)
   assert.deepEqual(out.counts, {partial: 0, unsurveyed: 1, loneStars: 0, surveyed: 1})
-  assert.equal(calls[0].reference_system, 'Home'); assert.equal(calls[0].filters.distance.max, '60'); assert.equal(calls[0].size, 500)
+  assert.deepEqual(calls[0].reference_coords, {x: 0, y: 0, z: 1000}, 'searched by position, so it works from a system no database knows'); assert.equal(calls[0].reference_system, undefined); assert.equal(calls[0].filters.distance.max, '60'); assert.equal(calls[0].size, 500)
   assert.equal(out.regions.length, 16)
   const best = out.regions[0]
   assert.deepEqual({target: best.target, untouched: best.untouchedPct, known: best.known, distance: best.distanceLy, jumps: best.jumps}, {target: 'Far Target', untouched: 67, known: 3, distance: 600, jumps: 12})

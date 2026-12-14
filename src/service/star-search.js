@@ -23,17 +23,18 @@ function poster(fetchImpl) {
     return {count: Number(json.count) || 0, results: Array.isArray(json.results) ? json.results : []}
   }
 }
+const from = (system, position) => Array.isArray(position) ? {reference_coords: {x: position[0], y: position[1], z: position[2]}} : {reference_system: system}
 const jumpsFor = (ly, range) => range > 0 ? Math.max(1, Math.ceil(ly / range)) : null
 
 function createStarSearch({fetchImpl = fetch, now = () => Date.now()} = {}) {
   const post = poster(fetchImpl), cache = new Map()
-  return async function search({system, type, jumpRange = null}) {
+  return async function search({system, position = null, type, jumpRange = null}) {
     const group = GROUPS[type]
     if (!group) throw fail(400, `Choose a star type: ${Object.keys(GROUPS).join(', ')}`)
     if (!system) throw fail(409, 'No recorded system. Start Elite so the cockpit knows where you are.')
     const key = [String(system).toLowerCase(), type, Math.round(jumpRange || 0)].join('|'), hit = cache.get(key)
     if (hit && now() - hit.at < 3600000) return hit.data
-    const found = await post(BODIES, {filters: {subtype: {value: group.types}}, sort: [{distance: {direction: 'asc'}}], size: 100, page: 0, reference_system: system})
+    const found = await post(BODIES, {filters: {subtype: {value: group.types}}, sort: [{distance: {direction: 'asc'}}], size: 100, page: 0, ...from(system, position)})
     const bySystem = new Map()
     for (const b of found.results) {
       const row = bySystem.get(b.system_name)
@@ -65,11 +66,11 @@ function createStarSearch({fetchImpl = fetch, now = () => Date.now()} = {}) {
 // Permit-locked systems nearest the ship. A lock with no population and no known permit has no public explanation.
 function createLockedSearch({fetchImpl = fetch, now = () => Date.now()} = {}) {
   const post = poster(fetchImpl), cache = new Map()
-  return async function locked({system, jumpRange = null}) {
+  return async function locked({system, position = null, jumpRange = null}) {
     if (!system) throw fail(409, 'No recorded system. Start Elite so the cockpit knows where you are.')
     const key = String(system).toLowerCase() + '|' + Math.round(jumpRange || 0), hit = cache.get(key)
     if (hit && now() - hit.at < 3600000) return hit.data
-    const r = await post(SYSTEMS, {filters: {needs_permit: {value: true}}, sort: [{distance: {direction: 'asc'}}], size: 60, page: 0, reference_system: system})
+    const r = await post(SYSTEMS, {filters: {needs_permit: {value: true}}, sort: [{distance: {direction: 'asc'}}], size: 60, page: 0, ...from(system, position)})
     const data = {system, total: r.count, systems: r.results.map(s => ({name: s.name, distanceLy: Math.round(s.distance), jumps: jumpsFor(s.distance, jumpRange), population: Number(s.population) || 0,
       permitKnown: s.known_permit === true, unexplained: !(Number(s.population) > 0) && s.known_permit !== true}))}
     cache.set(key, {at: now(), data}); if (cache.size > 20) cache.delete(cache.keys().next().value)
@@ -85,7 +86,8 @@ function createStarSearchHandler({journeyReader, search = createStarSearch(), lo
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
     Promise.resolve().then(() => {
       const journey = journeyReader(), jumpRange = journey.routeProfile?.maxJumpRange ?? null
-      return pathname === '/cockpit/locked-systems' ? locked({system: journey.system, jumpRange}) : search({system: journey.system, type: new URLSearchParams(query).get('type') || 'blackholes', jumpRange})
+      const position = Array.isArray(journey.position) ? {position: journey.position} : {}
+      return pathname === '/cockpit/locked-systems' ? locked({system: journey.system, ...position, jumpRange}) : search({system: journey.system, ...position, type: new URLSearchParams(query).get('type') || 'blackholes', jumpRange})
     }).then(out => res.end(JSON.stringify(out)), e => { res.statusCode = e.status || 500; res.end(JSON.stringify({error: e.status ? e.message : 'The search failed'})) })
   }
 }

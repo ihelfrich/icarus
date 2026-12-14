@@ -70,7 +70,7 @@ function createFinder({fetchImpl = fetch, now = () => Date.now(), sleep = ms => 
     // Nearby: every known system out to the radius, up to 1,500 of them.
     const near = []; let total = 0
     for (let page = 0; page < 3; page++) {
-      const r = await search({filters: {distance: {min: '0', max: String(radiusLy)}}, sort: [{distance: {direction: 'asc'}}], size: 500, page, reference_system: system})
+      const r = await search({filters: {distance: {min: '0', max: String(radiusLy)}}, sort: [{distance: {direction: 'asc'}}], size: 500, page, ...(Array.isArray(position) ? {reference_coords: {x: position[0], y: position[1], z: position[2]}} : {reference_system: system})})
       total = r.count; near.push(...r.results)
       if (r.results.length < 500) break
       await sleep(250)

@@ -45,3 +45,10 @@ test('the handlers answer for the ship', async () => {
   assert.deepEqual(JSON.parse((await call('/cockpit/star-search?type=neutron')).body).q, {system: 'Home', type: 'neutron', jumpRange: 55})
   assert.deepEqual(JSON.parse((await call('/cockpit/locked-systems')).body).locked, {system: 'Home', jumpRange: 55}); assert.equal((await call('/cockpit/x')).status, 'next')
 })
+
+test('searches go by position when the ship has one, so they work from a system no database knows', async () => {
+  const {createLockedSearch} = require('../src/service/star-search'), sent = []
+  const fetchImpl = async (url, init) => { sent.push(JSON.parse(init.body)); return {ok: true, json: async () => ({count: 0, results: []})} }
+  await createStarSearch({fetchImpl})({system: 'Nowhere', position: [1, 2, 3], type: 'neutron'}); await createLockedSearch({fetchImpl})({system: 'Nowhere', position: [1, 2, 3]})
+  for (const body of sent) { assert.deepEqual(body.reference_coords, {x: 1, y: 2, z: 3}); assert.equal(body.reference_system, undefined) }
+})

@@ -259,7 +259,14 @@ if (DEVELOPMENT) {
   const flight = require('./flight-service').createFlightService({view: require('./flight-view').createView(), instruments: require('./flight-instruments').createInstrumentReader(LOG_DIR), bindingsDir: process.env.ELITE_BINDINGS_DIR || path.join(require('./elite-options').liveOptionsDir({fallback: path.dirname(bindingsDir)}), 'Bindings')})
   const shutdown = () => { try { flight.stop(); if (galaxy) galaxy.stop() } finally { process.exit(0) } }
   process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown)
-  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(galaxyHandler).use(exobioHandler).use(firstDiscoveryHandler).use(require('./boxel-survey').createBoxelSurveyHandler({journeyReader})).use(require('./star-search').createStarSearchHandler({journeyReader})).use(require('./unseen-census').createCensusHandler({journeyReader})).use(discoveryLogHandler).use(flight.handler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  // The finder's predictions are kept so the copilot can score them on arrival, and the results tune the finder's odds.
+  const copilotParts = (() => {
+    const {createCopilot, createPredictionStore, createCopilotHandler} = require('./copilot'), {createCensus, createCensusHandler, estimateReportRate} = require('./unseen-census')
+    const store = createPredictionStore(path.join(os.homedir(), 'Library', 'Application Support', 'Elite Cockpit', 'discovery-predictions.json'))
+    const read = createCopilot(LOG_DIR, {predicted: store.get})
+    return {copilotHandler: createCopilotHandler({read}), censusHandler: createCensusHandler({journeyReader, census: createCensus({onPredictions: store.add, reportRate: () => estimateReportRate(read().record.results), visited: () => read().visited})})}
+  })()
+  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(galaxyHandler).use(exobioHandler).use(firstDiscoveryHandler).use(require('./boxel-survey').createBoxelSurveyHandler({journeyReader})).use(require('./star-search').createStarSearchHandler({journeyReader})).use(copilotParts.censusHandler).use(copilotParts.copilotHandler).use(discoveryLogHandler).use(flight.handler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

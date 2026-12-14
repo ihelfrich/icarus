@@ -41,6 +41,7 @@ const routes = new Map([
   ['/api/boxel-survey', '/cockpit/boxel-survey'],
   ['/api/star-search', '/cockpit/star-search'],
   ['/api/unseen-census', '/cockpit/unseen-census'],
+  ['/api/copilot', '/cockpit/copilot'],
   ['/api/locked-systems', '/cockpit/locked-systems'],
   ['/api/arrival-brief', '/cockpit/arrival-brief'],
   ['/api/travel-history', '/cockpit/travel-history'],
@@ -130,7 +131,7 @@ function headers(res) {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 }
-const galaxyParams = {'/api/hauler': ['ship', 'where', 'days', 'owned', 'radius'], '/api/colony': ['anchor', 'ship'], '/api/first-discovery': ['radius'], '/api/boxel-survey': ['radius', 'scope'], '/api/star-search': ['type'], '/api/unseen-census': [], '/api/locked-systems': [], '/api/exobio': ['radius'], '/api/galaxy-status': [], '/api/flight/status': [], '/api/flight/instruments': [], '/api/arrival-brief': [], '/api/travel-history': [], '/api/spansh-route': ['type', 'from', 'to', 'range', 'efficiency', 'radius', 'min'], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
+const galaxyParams = {'/api/hauler': ['ship', 'where', 'days', 'owned', 'radius'], '/api/colony': ['anchor', 'ship'], '/api/first-discovery': ['radius'], '/api/boxel-survey': ['radius', 'scope'], '/api/star-search': ['type'], '/api/unseen-census': [], '/api/copilot': [], '/api/locked-systems': [], '/api/exobio': ['radius'], '/api/galaxy-status': [], '/api/flight/status': [], '/api/flight/instruments': [], '/api/arrival-brief': [], '/api/travel-history': [], '/api/spansh-route': ['type', 'from', 'to', 'range', 'efficiency', 'radius', 'min'], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
 function galaxyQuery(pathname, params) { const pairs = galaxyParams[pathname].filter(k => params.has(k)).map(k => [k, params.get(k) || '']); return pairs.length ? '?' + new URLSearchParams(pairs).toString() : '' }
 function deny(res, status) { res.writeHead(status); res.end(status === 401 ? 'Pair this iPad from Elite Cockpit.' : 'Unavailable') }
 async function serve(req, res, token) {

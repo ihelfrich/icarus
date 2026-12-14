@@ -94,6 +94,43 @@
   fetch(`${base}/discovery-log`, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject()).then(record).catch(() => { el('mine-summary').textContent = 'Your record is unavailable right now.' })
 
   // The naming-gap survey is the slow one, so it runs on its own and fills in when ready.
+  // The live copilot: what the system you are in holds, refreshed from the journal every few seconds.
+  const credits = n => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M cr` : n >= 1000 ? `${Math.round(n / 1000)}k cr` : `${n} cr`
+  let liveKey = ''
+  function drawLive(s) {
+    const key = JSON.stringify(s); if (key === liveKey) return; liveKey = key
+    const status = el('live-status')
+    if (!s.system) { status.textContent = 'No system recorded yet. Start Elite and the copilot follows along.'; return }
+    const verdict = s.verdict === 'untouched' ? 'Nobody has been here. Everything you scan is a first discovery.' : s.verdict === 'visited' ? 'Someone discovered this system before you.' : 'Arrival star not scanned yet.'
+    const scans = s.bodyCount == null ? 'Fire the discovery scanner to count the bodies.' : s.remaining ? `${s.remaining} of ${s.bodyCount} bodies still to resolve in the full spectrum scanner.` : `All ${s.bodyCount} bodies scanned.`
+    status.textContent = `${s.system}. ${verdict} ${scans}`; status.dataset.kind = s.verdict === 'untouched' ? 'good' : ''
+    const box = (value, label) => { const d = make('div', 'box'); d.append(make('strong', '', value), make('span', '', label)); return d }
+    el('live-tally').replaceChildren(
+      box(credits(s.carrying.value), `unsold data, ${s.carrying.bodies} bodies in ${s.carrying.systems} systems`),
+      box(String(s.carrying.firsts), 'first discoveries not yet sold'),
+      box(`${s.record.untouched} of ${s.record.tested}`, 'predicted systems that were untouched'),
+      box(s.next ? s.next.name : 'None', s.next ? `next target, ${s.next.starClass || '?'} star${s.next.jumpsLeft ? `, ${jumps(s.next.jumpsLeft)}` : ''}` : 'next target'))
+    const todo = s.bodies.filter(b => b.worthMapping || b.bio || b.footfallOpen || !b.isStar)
+    el('live-bodies').replaceChildren(...(todo.length ? todo : s.bodies).slice(0, 40).map(b => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), head = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', credits(b.mapped || !b.mapValue ? b.value : b.mapValue)), make('span', '', b.isStar ? 'scanned' : b.mapped ? 'mapped' : 'if mapped'))
+      head.append(make('b', '', b.name)); body.append(head)
+      tags.append(make('span', '', b.kind + (b.terraformable ? ', terraformable' : '')))
+      if (b.first) tags.append(make('span', 'good', 'First discovery'))
+      if (b.worthMapping) tags.append(make('span', 'good', 'Worth mapping'))
+      if (b.bio) tags.append(make('span', 'good', `${b.bio} biological signal${b.bio === 1 ? '' : 's'}${b.bioValue ? `, about ${credits(b.bioValue)}` : ''}`))
+      if (b.footfallOpen) tags.append(make('span', 'good', 'First footfall open'))
+      else if (b.landable) tags.append(make('span', '', 'Landable'))
+      if (!b.isStar) tags.append(make('span', '', `${b.arrivalLs.toLocaleString('en-US')} ls`))
+      for (const g of b.species) tags.append(make('span', '', `${g.genus} ${credits(g.value)}`))
+      body.append(tags); li.append(rate, body); return li
+    }))
+  }
+  async function live() {
+    try { const r = await fetch(`${base}/copilot`, {cache: 'no-store'}); if (r.ok) drawLive(await r.json()) } catch {}
+  }
+  live(); setInterval(() => { if (!document.hidden) live() }, 4000)
+
   let gapTurn = 0, scope = 'census'
   const reachTag = s => s.reach === 'certain' ? make('span', 'good', 'Certainly within one jump') : s.reach === 'possible' ? make('span', '', `${s.nearestLy} to ${s.farthestLy} ly, may be one jump`) : make('span', '', `${s.nearestLy} to ${s.farthestLy} ly away`)
   function nameButtons(names) {
@@ -108,15 +145,16 @@
     const r = await fetch(`${base}/unseen-census`, {cache: 'no-store'}), out = await r.json()
     if (mine !== gapTurn) return
     if (!r.ok) throw Error(out.error || 'The census is unavailable')
-    status.textContent = `${out.unseen.toLocaleString('en-US')} systems within ${out.radiusLy} ly that neither database holds, beside ${out.known.toLocaleString('en-US')} known ones. ${out.certainOneJump} are certainly one jump from here. Listed in flying order, nearest first.`
-    const shown = out.run.slice(0, 120), all = make('li', 'loop cand'), allBody = make('div')
-    const copyAll = wireCopy(make('button', 'copy', 'Copy the whole run'), out.run.map(s => s.names.join(' or ')).join('\n'), 'Copy the whole run')
+    status.textContent = `${out.unseen.toLocaleString('en-US')} systems within ${out.radiusLy} ly that neither database holds, beside ${out.known.toLocaleString('en-US')} known ones. About ${Math.round(out.expectedUntouched)} of them are likely to be truly untouched, because most of the space around you is already on record. ${out.certainOneJump} are certainly one jump from here.`
+    const ordered = el('odds-first').checked ? out.run.slice().sort((a, b) => b.odds - a.odds || a.step - b.step) : out.run
+    const shown = ordered.slice(0, 120), all = make('li', 'loop cand'), allBody = make('div')
+    const copyAll = wireCopy(make('button', 'copy', 'Copy the whole run'), ordered.map(s => s.names.join(' or ')).join('\n'), 'Copy the whole run')
     allBody.append(make('b', '', out.byMass.map(m => `${m.unseen} ${m.stars.toLowerCase()}`).join(', ')), copyAll)
     all.append(make('div', 'rate'), allBody)
     el('gaps').replaceChildren(all, ...shown.map(s => {
       const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags')
       rate.append(make('strong', '', `Stop ${s.step}`), make('span', '', s.hopLy ? `about ${s.hopLy} ly on` : 'same cube'))
-      tags.append(make('span', '', s.stars), reachTag(s))
+      tags.append(make('span', s.odds >= 25 ? 'good' : s.odds < 8 ? 'low' : '', `${s.odds}% chance untouched`), make('span', '', s.stars), reachTag(s), make('span', '', `${Math.round(s.knownShare * 100)}% of its cube on record`))
       body.append(nameButtons(s.names), tags); li.append(rate, body); return li
     }))
     if (out.run.length > shown.length) el('gaps').append(make('li', 'empty', `${out.run.length - shown.length} more in the copied run.`))
@@ -131,6 +169,7 @@
   async function gaps() {
     const mine = ++gapTurn, status = el('gap-status')
     el('longshot-block').hidden = true
+    el('odds-first-wrap').hidden = scope !== 'census'
     if (scope === 'census') { status.dataset.kind = ''; el('gaps').replaceChildren(); try { await census(mine) } catch (e) { if (mine === gapTurn) { status.textContent = e.message; status.dataset.kind = 'bad' } } return }
     status.textContent = 'Surveying the cubes around you. This takes up to a minute…'; status.dataset.kind = ''; el('gaps').replaceChildren()
     try {
@@ -161,6 +200,7 @@
     } catch (e) { if (mine === gapTurn) { status.textContent = e.message; status.dataset.kind = 'bad' } }
   }
 
+  el('odds-first').addEventListener('change', gaps)
   for (const b of document.querySelectorAll('[data-scope]')) b.addEventListener('click', () => { scope = b.dataset.scope; for (const x of document.querySelectorAll('[data-scope]')) x.setAttribute('aria-pressed', String(x === b)); gaps() })
 
   // Rare stars: nearest of the chosen type, with how much of each system is still unscanned.
