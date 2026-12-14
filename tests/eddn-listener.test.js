@@ -70,3 +70,13 @@ test('live events carry receive time; late uploads never reach the live ring', a
   assert.ok(events[0].at >= before)
   l.stop()
 })
+
+test('a feed that connects but never delivers reads as disconnected, not connected', async () => {
+  let clock = 0
+  const connect = () => ({close() {}, async *[Symbol.asyncIterator]() { await new Promise(r => setTimeout(r, 1000)) }})
+  const l = startEddnListener({store: recorder([]), live: createLiveFeed({}), normalize, connect, now: () => clock})
+  await wait(10)
+  clock = 5000
+  assert.equal(l.status().connected, false)
+  l.stop()
+})

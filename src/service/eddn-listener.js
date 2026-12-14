@@ -21,6 +21,7 @@ function zmqConnect() {
 const LIVE_LATE_MS = 600000
 
 function startEddnListener({store, live, normalize, connect = zmqConnect, now = () => Date.now(), silenceMs = 120000, checkMs = 15000, retryMs = 10000, paused = false, log = () => {}}) {
+  let receivedAtConnect = 0
   let stopped = false, conn = null, lastMessageAt = 0, connectedAt = 0, received = 0, reconnects = 0, lastError = null
   const minute = []
 
@@ -55,7 +56,7 @@ function startEddnListener({store, live, normalize, connect = zmqConnect, now = 
     while (!stopped) {
       try {
         conn = connect()
-        connectedAt = now()
+        connectedAt = now(); receivedAtConnect = received
         for await (const buf of conn) { if (stopped) break; handle(buf) }
       } catch (e) { lastError = e.message; log('EDDN connection error: ' + e.message) }
       conn = null
@@ -78,7 +79,7 @@ function startEddnListener({store, live, normalize, connect = zmqConnect, now = 
     status() {
       const t = now()
       while (minute.length && minute[0] < t - 60000) minute.shift()
-      return {connected: !!conn && t - Math.max(lastMessageAt, connectedAt) < silenceMs, paused, received, perMinute: minute.length,
+      return {connected: !!conn && received > receivedAtConnect && t - lastMessageAt < silenceMs, paused, received, perMinute: minute.length,
         lastMessageAt: lastMessageAt ? new Date(lastMessageAt).toISOString() : null, reconnects, lastError}
     },
   }

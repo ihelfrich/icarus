@@ -4,7 +4,10 @@ const fs = require('fs'), os = require('os'), path = require('path')
 const {DatabaseSync} = require('node:sqlite')
 
 const DAY = 86400000, HOUR = 3600000
-const LANE_HALF_LIFE = 14 * DAY, LANE_MIN_WEIGHT = 0.05
+const LANE_HALF_LIFE = 14 * DAY, LANE_MIN_WEIGHT = 0.05, LANE_MAX_ROWS = 200000, LANE_WIDE_LY = 400
+// Small areas read lanes through the fx/tx indexes; wide areas walk lanes heaviest-first and stop at the limit.
+const LANES_AREA_SQL = 'SELECT * FROM lanes WHERE (fx BETWEEN ? AND ? AND fy BETWEEN ? AND ? AND fz BETWEEN ? AND ?) OR (tx BETWEEN ? AND ? AND ty BETWEEN ? AND ? AND tz BETWEEN ? AND ?)'
+const LANES_TOP_SQL = 'SELECT * FROM lanes ORDER BY weight DESC'
 const MARKET_MAX_AGE = 90 * DAY, HEAT_MAX_AGE = 7 * DAY
 const CARRIER_MIN_ID = 3700000000
 const CELL = 10
@@ -37,7 +40,7 @@ const AREA_OFFERS_SQL = `SELECT c.name AS commodity, m.market_id, m.system_name,
   WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})`
 const box = (c, r) => [c[0] - r, c[0] + r, c[1] - r, c[1] + r, c[2] - r, c[2] + r]
 
-function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = {}) {
+function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3, laneMaxRows = LANE_MAX_ROWS} = {}) {
   fs.mkdirSync(dir, {recursive: true})
   const file = path.join(dir, 'galaxy.sqlite')
   const db = new DatabaseSync(file)
@@ -53,6 +56,9 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     CREATE TABLE IF NOT EXISTS rows(commodity_id INTEGER, market_id INTEGER, buy INTEGER, sell INTEGER, stock INTEGER, demand INTEGER, PRIMARY KEY(commodity_id, market_id)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS rows_market ON rows(market_id);
     CREATE TABLE IF NOT EXISTS lanes(key TEXT PRIMARY KEY, fx REAL, fy REAL, fz REAL, tx REAL, ty REAL, tz REAL, weight REAL, at INTEGER, neutron INTEGER);
+    CREATE INDEX IF NOT EXISTS lanes_fx ON lanes(fx);
+    CREATE INDEX IF NOT EXISTS lanes_tx ON lanes(tx);
+    CREATE INDEX IF NOT EXISTS lanes_weight ON lanes(weight);
     CREATE TABLE IF NOT EXISTS heat(cell TEXT, hour INTEGER, kind TEXT, count INTEGER, x REAL, y REAL, z REAL, PRIMARY KEY(cell, hour, kind));
     CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);`)
 
@@ -118,11 +124,15 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     return transaction(() => {
       const existing = prep('mktTime', 'SELECT updated_at FROM markets WHERE market_id = ?').get(marketId)
       if (existing && existing.updated_at >= t) return false
-      const st = prep('stAddr', 'SELECT system_address FROM stations WHERE market_id = ?').get(marketId)
-      const c = coordinatesFor(st && st.system_address, systemName)
+      // A station's stored system is trusted only while the market still reports that system: fleet carriers move.
+      const st = prep('stAddr', 'SELECT system_address, system_name FROM stations WHERE market_id = ?').get(marketId)
+      const sameSystem = st && (!st.system_name || !systemName || st.system_name.toLowerCase() === String(systemName).toLowerCase())
+      const c = coordinatesFor(sameSystem ? st.system_address : null, systemName)
       prep('mktUpsert', `INSERT INTO markets(market_id, system_name, system_lc, station_name, station_type, updated_at, x, y, z) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(market_id) DO UPDATE SET system_name = excluded.system_name, system_lc = excluded.system_lc, station_name = excluded.station_name,
-        station_type = COALESCE(excluded.station_type, station_type), updated_at = excluded.updated_at, x = COALESCE(excluded.x, x), y = COALESCE(excluded.y, y), z = COALESCE(excluded.z, z)`)
+        station_type = COALESCE(excluded.station_type, station_type), updated_at = excluded.updated_at, x = CASE WHEN excluded.system_lc IS NOT system_lc THEN excluded.x ELSE COALESCE(excluded.x, x) END,
+        y = CASE WHEN excluded.system_lc IS NOT system_lc THEN excluded.y ELSE COALESCE(excluded.y, y) END,
+        z = CASE WHEN excluded.system_lc IS NOT system_lc THEN excluded.z ELSE COALESCE(excluded.z, z) END`)
         .run(marketId, systemName || null, systemName ? String(systemName).toLowerCase() : null, stationName || null, stationType || null, t, c ? c.x : null, c ? c.y : null, c ? c.z : null)
       prep('rowsDelete', 'DELETE FROM rows WHERE market_id = ?').run(marketId)
       const ins = prep('rowInsert', 'INSERT OR REPLACE INTO rows(commodity_id, market_id, buy, sell, stock, demand) VALUES(?, ?, ?, ?, ?, ?)')
@@ -207,6 +217,7 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
   }
 
   const decay = (weight, from, to) => weight * Math.pow(0.5, (to - from) / LANE_HALF_LIFE)
+  db.function('lane_decay', {deterministic: true}, decay)
 
   function addLane({from, to, neutron = false, at = now()}) {
     if (!validPosition(from) || !validPosition(to)) return
@@ -220,11 +231,15 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
 
   function lanesNear({center, radiusLy, limit = 2000}) {
     if (!validPosition(center)) return []
-    const b = box(center, radiusLy), t = now(), out = []
-    for (const r of prep('lanesNear', `SELECT * FROM lanes WHERE (fx BETWEEN ? AND ? AND fy BETWEEN ? AND ? AND fz BETWEEN ? AND ?) OR (tx BETWEEN ? AND ? AND ty BETWEEN ? AND ? AND tz BETWEEN ? AND ?)`).iterate(...b, ...b)) {
+    const b = box(center, radiusLy), t = now(), out = [], wide = radiusLy > LANE_WIDE_LY
+    const inBox = (x, y, z) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && z >= b[4] && z <= b[5]
+    const rows = wide ? prep('lanesTop', LANES_TOP_SQL).iterate() : prep('lanesArea', LANES_AREA_SQL).iterate(...b, ...b)
+    for (const r of rows) {
+      if (wide && !inBox(r.fx, r.fy, r.fz) && !inBox(r.tx, r.ty, r.tz)) continue
       const weight = decay(r.weight, r.at, t)
       if (weight < LANE_MIN_WEIGHT) continue
       out.push({from: [r.fx, r.fy, r.fz], to: [r.tx, r.ty, r.tz], weight, neutron: !!r.neutron})
+      if (wide && out.length >= limit * 2) break
     }
     return out.sort((a, b) => b.weight - a.weight).slice(0, limit)
   }
@@ -291,8 +306,9 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
       const deletedMarkets = deleteMarketsBefore(t - MARKET_MAX_AGE)
       const deletedHeat = Number(prep('heatOld', 'DELETE FROM heat WHERE hour < ?').run(Math.floor((t - HEAT_MAX_AGE) / HOUR)).changes)
       let deletedLanes = 0
-      const del = prep('laneDelete', 'DELETE FROM lanes WHERE key = ?')
-      for (const r of prep('laneAll', 'SELECT key, weight, at FROM lanes').all()) if (decay(r.weight, r.at, t) < LANE_MIN_WEIGHT) { del.run(r.key); deletedLanes++ }
+      deletedLanes += Number(prep('laneDecayed', 'DELETE FROM lanes WHERE lane_decay(weight, at, ?) < ?').run(t, LANE_MIN_WEIGHT).changes)
+      const over = prep('laneCount', 'SELECT COUNT(*) AS n FROM lanes').get().n - laneMaxRows
+      if (over > 0) deletedLanes += Number(prep('laneCap', 'DELETE FROM lanes WHERE key IN (SELECT key FROM lanes ORDER BY lane_decay(weight, at, ?) LIMIT ?)').run(t, over).changes)
       return {deletedMarkets, deletedLanes, deletedHeat}
     })
     while (usedBytes() > budgetBytes) {
@@ -317,4 +333,4 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     unresolvedSystemNames, unresolvedSystemAddresses, getMeta, setMeta, status, prune, checkpoint, transaction, close: () => db.close(), dir, file}
 }
 
-module.exports = {openStore, resolveCacheDir, padFor, AREA_OFFERS_SQL}
+module.exports = {openStore, resolveCacheDir, padFor, AREA_OFFERS_SQL, LANES_AREA_SQL, LANES_TOP_SQL}

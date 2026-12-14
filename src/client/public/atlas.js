@@ -22,7 +22,8 @@ const pointers=new Map();
 let galaxy=null;
 const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
 // Camera bands by scale (px per ly): local keeps today's perspective; regional and galaxy views are orthographic.
-function bandWeights(){const ls=Math.log10(view.s),local=smooth(Math.log10(.35),0,ls),galaxyBand=(1-smooth(Math.log10(.01),Math.log10(.04),ls))*(1-local);return {local,regional:Math.max(0,1-local-galaxyBand),galaxy:galaxyBand};}
+// Bands are measured from the last fitted scale, so a long fitted route still renders exactly as before.
+function bandWeights(){const ref=Math.min(1,view.fitS||1),ls=Math.log10(view.s),local=smooth(Math.log10(.35*ref),Math.log10(ref),ls),galaxyBand=(1-smooth(Math.log10(.01),Math.log10(.04),ls))*(1-local);return {local,regional:Math.max(0,1-local-galaxyBand),galaxy:galaxyBand};}
 const visibleLayer=k=>el(k).checked;
 const endpoint = new URLSearchParams(location.search).get('surface')==='touch' ? '/api/journey' : '/cockpit/journey';
 if(endpoint.startsWith('/api/')){el('orbits').href='/system-atlas.html?surface=touch';}
@@ -171,7 +172,7 @@ function draw(){
  if(!w||!h||!ctx)return;
  filterVisible();
  el('geometry-key').hidden=!(mode==='nearby'&&nearby.length&&visibleLayer('layerNearby'));
- if(fitPending){fit();fitPending=false;}
+ if(fitPending){fit();fitPending=false;view.fitS=view.s;}
  const d=canvas.width/w;ctx.setTransform(d,0,0,canvas.height/h,0,0);
  ctx.fillStyle='#060f1f';ctx.fillRect(0,0,w,h);
  const haze=ctx.createRadialGradient(w*.41,h*.49,4,w*.41,h*.49,Math.max(w,h)*.8);haze.addColorStop(0,'#244367');haze.addColorStop(.32,'#132c49');haze.addColorStop(.7,'#091b31');haze.addColorStop(1,'#060f1f');ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
