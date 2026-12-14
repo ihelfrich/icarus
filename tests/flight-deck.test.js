@@ -103,3 +103,23 @@ test('status reports the arm state and which deck actions have a keyboard bindin
   assert.equal(s.actions.find(a => a.id === 'HyperSuperCombination').bound, true)
   assert.equal(s.actions.find(a => a.id === 'SetSpeedZero').bound, false)
 })
+
+test('binding a key fills the first empty slot of an action and leaves every other line alone', () => {
+  const {bindKeys} = require('../src/service/flight-deck')
+  const src = BINDS.replace('</Root>', '  <PitchUpButton>\r\n\t\t<Primary Device="{NoDevice}" Key="" />\r\n\t\t<Secondary Device="{NoDevice}" Key="" />\r\n\t</PitchUpButton>\r\n  <SetSpeed25>\r\n\t\t<Primary Device="{NoDevice}" Key="" />\r\n\t\t<Secondary Device="{NoDevice}" Key="" />\r\n\t</SetSpeed25>\r\n</Root>')
+  const r = bindKeys(src, {PitchUpButton: {key: 'Key_I'}, SetSpeed25: {key: 'Key_2', modifiers: ['Key_RightControl']}, SetSpeedZero: {key: 'Key_K'}, YawLeftButton: {key: 'Key_K'}, Missing: {key: 'Key_K'}})
+  assert.match(r.xml, /<PitchUpButton>\r\n\t\t<Primary Device="Keyboard" Key="Key_I" \/>\r\n\t\t<Secondary Device="\{NoDevice\}" Key="" \/>/)
+  assert.match(r.xml, /<SetSpeed25>\r\n\t\t<Primary Device="Keyboard" Key="Key_2">\r\n\t\t\t<Modifier Device="Keyboard" Key="Key_RightControl" \/>\r\n\t\t<\/Primary>/)
+  assert.match(r.xml, /<SetSpeedZero><Primary Device="Mouse" Key="Mouse_3" \/><Secondary Device="Keyboard" Key="Key_K" \/>/, 'the mouse binding is kept and the key goes in the free slot')
+  assert.deepEqual(r.bound.sort(), ['PitchUpButton', 'SetSpeed25', 'SetSpeedZero'])
+  assert.deepEqual(r.skipped, {YawLeftButton: 'already has a keyboard key', Missing: 'not in this bindings file'})
+  assert.equal(r.xml.replace(/<(PitchUpButton|SetSpeed25|SetSpeedZero)>[\s\S]*?<\/\1>/g, ''), src.replace(/<(PitchUpButton|SetSpeed25|SetSpeedZero)>[\s\S]*?<\/\1>/g, ''))
+})
+
+test('a key already used on its own elsewhere in the file is refused, so nothing gets a second meaning', () => {
+  const {bindKeys} = require('../src/service/flight-deck')
+  const src = BINDS.replace('</Root>', '<PitchUpButton><Primary Device="{NoDevice}" Key="" /><Secondary Device="{NoDevice}" Key="" /></PitchUpButton></Root>')
+  const r = bindKeys(src, {PitchUpButton: {key: 'Key_J'}})
+  assert.deepEqual(r.skipped, {PitchUpButton: 'Key_J is already used'})
+  assert.equal(r.xml, src)
+})

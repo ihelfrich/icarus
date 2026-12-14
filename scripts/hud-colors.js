@@ -8,8 +8,8 @@
 const fs = require('fs'), path = require('path'), os = require('os'), {execFileSync} = require('child_process')
 const {PRESETS, applyOverride, preview} = require('../src/service/hud-colors')
 
-const FILE = process.env.ELITE_GRAPHICS_OVERRIDE || path.join(os.homedir(), 'Library/Application Support/Highball/bottles/play/drive_c/users', os.userInfo().username,
-  'AppData/Local/Frontier Developments/Elite Dangerous/Options/Graphics/GraphicsConfigurationOverride.xml')
+// The live game install is found by where Elite last wrote its own settings; there can be several bottles.
+const FILE = process.env.ELITE_GRAPHICS_OVERRIDE || path.join(require('../src/service/elite-options').liveOptionsDir() || '', 'Graphics', 'GraphicsConfigurationOverride.xml')
 const BACKUPS = path.join(__dirname, '..', '..', 'backups')
 
 const show = name => {

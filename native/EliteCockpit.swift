@@ -1,6 +1,7 @@
 import Cocoa
 import WebKit
 import CoreGraphics
+import CoreImage
 
 private struct DisplayPanelAssignment: Codable {
     var identifier: String
@@ -318,11 +319,11 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
     func rebuildTouchMenu() {
         touchMenu.removeAllItems()
         let running = touchService?.isRunning == true
-        let enable = touchMenu.addItem(withTitle: "Enable iPad Touch Panel", action: #selector(startTouch), keyEquivalent: "")
+        let enable = touchMenu.addItem(withTitle: "Enable Phone and iPad Touch Panel", action: #selector(startTouch), keyEquivalent: "")
         enable.target = self; enable.isEnabled = !running
-        let copy = touchMenu.addItem(withTitle: "Show and Copy iPad Link", action: #selector(showTouchLink), keyEquivalent: "")
+        let copy = touchMenu.addItem(withTitle: "Show Pairing QR Code", action: #selector(showTouchLink), keyEquivalent: "")
         copy.target = self; copy.isEnabled = running
-        let stop = touchMenu.addItem(withTitle: "Stop iPad Touch Panel", action: #selector(stopTouch), keyEquivalent: "")
+        let stop = touchMenu.addItem(withTitle: "Stop Phone and iPad Touch Panel", action: #selector(stopTouch), keyEquivalent: "")
         stop.target = self; stop.isEnabled = running
     }
     func wifiAddress() -> String? {
@@ -371,12 +372,28 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
             }
         }.resume()
     }
+    // A QR code of the pairing link, so a phone or tablet camera can open it without any pasting.
+    static func qrImage(_ text: String, side: CGFloat) -> NSImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(text.utf8), forKey: "inputMessage"); filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let code = filter.outputImage, code.extent.width > 0 else { return nil }
+        let scale = max(1, floor(side / code.extent.width))
+        let rep = NSCIImageRep(ciImage: code.transformed(by: CGAffineTransform(scaleX: scale, y: scale)))
+        let image = NSImage(size: rep.size); image.addRepresentation(rep); return image
+    }
     @objc func showTouchLink() {
         guard touchService?.isRunning == true, let url = touchURL else { return }
-        let alert = NSAlert(); alert.messageText = "Open Elite Touch on iPad"
-        alert.informativeText = "On the iPad, switch from Sidecar to Safari and paste this link. Sidecar pauses while Safari is open. The panel shows read-only cockpit data and stops when Elite Cockpit closes.\n\n\(url.absoluteString)"
-        alert.addButton(withTitle: "Copy Link"); alert.addButton(withTitle: "Close")
-        if alert.runModal() == .alertFirstButtonReturn { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.absoluteString, forType: .string) }
+        let alert = NSAlert(); alert.messageText = "Open Elite Touch on a phone or iPad"
+        alert.informativeText = "Point the device's camera at this code and open the link it shows. The device must be on the same Wi-Fi network as this Mac. On an iPad running Sidecar, Sidecar pauses while Safari is open.\n\nThe code is a key to this cockpit, so show it only to your own devices. It stops working when the touch panel stops or Elite Cockpit closes."
+        if let code = Cockpit.qrImage(url.absoluteString, side: 232) {
+            // The white margin is part of the code: cameras need it to find the edges.
+            let frame = NSView(frame: NSRect(x: 0, y: 0, width: 264, height: 264)); frame.wantsLayer = true; frame.layer?.backgroundColor = NSColor.white.cgColor
+            let view = NSImageView(frame: NSRect(x: (264 - code.size.width) / 2, y: (264 - code.size.height) / 2, width: code.size.width, height: code.size.height))
+            view.image = code; view.imageScaling = .scaleNone; view.setAccessibilityLabel("QR code of the pairing link")
+            frame.addSubview(view); alert.accessoryView = frame
+        }
+        alert.addButton(withTitle: "Close"); alert.addButton(withTitle: "Copy Link Instead")
+        if alert.runModal() == .alertSecondButtonReturn { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.absoluteString, forType: .string) }
     }
     @objc func stopTouch() {
         if touchService?.isRunning == true { touchService?.terminate() }

@@ -27,7 +27,7 @@ const KEYCODES = {A: 0, S: 1, D: 2, F: 3, H: 4, G: 5, Z: 6, X: 7, C: 8, V: 9, B:
   RightBracket: 30, O: 31, U: 32, LeftBracket: 33, I: 34, P: 35, Enter: 36, L: 37, J: 38, Apostrophe: 39, K: 40, SemiColon: 41, BackSlash: 42, Comma: 43, Slash: 44, N: 45, M: 46, Period: 47, Tab: 48, Space: 49, Grave: 50,
   Backspace: 51, Escape: 53, LeftShift: 56, CapsLock: 57, LeftAlt: 58, LeftControl: 59, RightShift: 60, RightAlt: 61, RightControl: 62,
   F1: 122, F2: 120, F3: 99, F4: 118, F5: 96, F6: 97, F7: 98, F8: 100, F9: 101, F10: 109, F11: 103, F12: 111,
-  Home: 115, PageUp: 116, Delete: 117, End: 119, PageDown: 121, LeftArrow: 123, RightArrow: 124, DownArrow: 125, UpArrow: 126,
+  Insert: 114, Home: 115, PageUp: 116, Delete: 117, End: 119, PageDown: 121, LeftArrow: 123, RightArrow: 124, DownArrow: 125, UpArrow: 126,
   Numpad_0: 82, Numpad_1: 83, Numpad_2: 84, Numpad_3: 85, Numpad_4: 86, Numpad_5: 87, Numpad_6: 88, Numpad_7: 89, Numpad_8: 91, Numpad_9: 92,
   Numpad_Decimal: 65, Numpad_Multiply: 67, Numpad_Add: 69, Numpad_Divide: 75, Numpad_Enter: 76, Numpad_Subtract: 78}
 const keycodeFor = name => typeof name === 'string' && name.startsWith('Key_') && Object.hasOwn(KEYCODES, name.slice(4)) ? KEYCODES[name.slice(4)] : null
@@ -56,6 +56,38 @@ async function resolveBindings(xmlText) {
     }
   }
   return out
+}
+
+// Adds keyboard keys to actions that have none, by editing only those actions' lines. plan: {actionId: {key,
+// modifiers}}. An action that already has a keyboard key is left alone, and a key already in use on its own
+// is refused. -> {xml, bound: [ids], skipped: {id: reason}}
+function bindKeys(xmlText, plan) {
+  const used = new Set()
+  for (const m of xmlText.matchAll(/<(Primary|Secondary|Binding) Device="Keyboard" Key="(Key_[A-Za-z_0-9]+)"\s*(\/>|>)([\s\S]*?)(?=<\/\1>|\n|$)/g)) {
+    const mods = m[3] === '>' ? [...m[4].matchAll(/<Modifier Device="Keyboard" Key="(Key_[A-Za-z_0-9]+)"/g)].map(x => x[1]) : []
+    used.add([...mods.sort(), m[2]].join('+'))
+  }
+  const EMPTY = /<(Primary|Secondary) Device="\{NoDevice\}" Key="" \/>/
+  const bound = [], skipped = {}
+  let xml = xmlText
+  for (const [id, want] of Object.entries(plan)) {
+    const block = new RegExp(`<${id}>[\\s\\S]*?</${id}>`).exec(xml)
+    if (!block) { skipped[id] = 'not in this bindings file'; continue }
+    if (/Device="Keyboard"/.test(block[0])) { skipped[id] = 'already has a keyboard key'; continue }
+    const slot = EMPTY.exec(block[0])
+    if (!slot) { skipped[id] = 'no free slot'; continue }
+    const mods = want.modifiers || [], combo = [...[...mods].sort(), want.key].join('+')
+    if (keycodeFor(want.key) == null || mods.some(m => keycodeFor(m) == null)) { skipped[id] = `${want.key} is not a key this deck can send`; continue }
+    if (used.has(combo)) { skipped[id] = `${combo.replace(/\+/g, ' + ')} is already used`; continue }
+    const indent = (/(^|\n)([ \t]*)$/.exec(block[0].slice(0, slot.index)) || [])[2] || '', nl = /\r\n/.test(block[0]) ? '\r\n' : '\n'
+    const filled = mods.length
+      ? `<${slot[1]} Device="Keyboard" Key="${want.key}">${nl}${mods.map(m => `${indent}\t<Modifier Device="Keyboard" Key="${m}" />${nl}`).join('')}${indent}</${slot[1]}>`
+      : `<${slot[1]} Device="Keyboard" Key="${want.key}" />`
+    const next = block[0].slice(0, slot.index) + filled + block[0].slice(slot.index + slot[0].length)
+    xml = xml.slice(0, block.index) + next + xml.slice(block.index + block[0].length)
+    used.add(combo); bound.push(id)
+  }
+  return {xml, bound, skipped}
 }
 
 // Reads the ship preset named by StartPreset from the game's Bindings folder; rereads when the file changes.
@@ -123,4 +155,4 @@ function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTim
   return {press, arm, disarm, status, releaseAll}
 }
 
-module.exports = {ACTIONS, KEYCODES, keycodeFor, activePreset, resolveBindings, createBindingsReader, createDeck}
+module.exports = {ACTIONS, KEYCODES, keycodeFor, activePreset, resolveBindings, bindKeys, createBindingsReader, createDeck}
