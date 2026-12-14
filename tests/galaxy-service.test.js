@@ -94,3 +94,17 @@ test('travel history is served as totals, systems and bare coordinate paths', as
     assert.equal(body.systems.length, 2)
   } finally { await s.close(); svc.stop && svc.stop() }
 })
+
+test('a Spansh route starts from the journal system and ship range unless told otherwise', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-'))
+  const asked = []
+  const svc = createGalaxyService({dir, journeyReader: () => ({system: 'Sol', routeProfile: {maxJumpRange: 44.4}}), startListener: fakeListener().start, backfillLookup: null,
+    routePlanner: async opts => { asked.push(opts); return {type: opts.type, stops: []} }})
+  const s = await serve(svc)
+  try {
+    assert.equal((await fetch(s.base + '/cockpit/spansh-route?type=neutron&to=Colonia')).status, 200)
+    assert.deepEqual([asked[0].from, asked[0].to, asked[0].range], ['Sol', 'Colonia', 44.4])
+    await fetch(s.base + '/cockpit/spansh-route?type=riches&from=Achenar&range=30&radius=80')
+    assert.deepEqual([asked[1].type, asked[1].from, asked[1].range, asked[1].radius], ['riches', 'Achenar', '30', '80'])
+  } finally { await s.close(); svc.stop && svc.stop() }
+})

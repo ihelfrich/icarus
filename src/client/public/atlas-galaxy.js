@@ -24,6 +24,7 @@ let layers = null, layersKey = '', layersBusy = false, layersTimer = 0;
 let trades = [], selectedTrade = null, tradesBusy = false;
 let galaxyCenter = null, galaxyCenterName = '';
 let travels = null;
+let planned = null, planBusy = false, selectedStop = null;
 let status = null;
 
 // ---------- bands and geometry ----------
@@ -205,6 +206,67 @@ function drawTravels(ctx) {
     ctx.fillStyle = s.firstDiscoveries ? `rgba(255,255,255,${wide})` : `rgba(255,223,141,${.8 * wide})`;
     const r = s.firstDiscoveries ? 2.6 : 1.6; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.restore();
+}
+
+// ---------- planned route (Spansh) ----------
+const credits = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}M cr` : `${Math.round(v / 1000)}k cr`;
+function planTypeChanged() {
+  const riches = el('gplan-type').value === 'riches';
+  el('gplan-radius-label').hidden = !riches;
+  el('gplan-to-label').firstChild.textContent = riches ? 'Destination (optional)' : 'Destination';
+}
+async function planRoute() {
+  if (planBusy) return;
+  const type = el('gplan-type').value, to = el('gplan-to').value.trim();
+  if (type === 'neutron' && !to) { put('gplan-status', 'Enter a destination system.'); return; }
+  const q = new URLSearchParams({type});
+  if (to) q.set('to', to);
+  if (el('gplan-range').value) q.set('range', el('gplan-range').value);
+  if (type === 'riches') q.set('radius', el('gplan-radius').value);
+  planBusy = true; el('gplan-load').disabled = true;
+  put('gplan-status', `Asking Spansh for a ${type === 'riches' ? 'road to riches' : 'neutron route'} from ${api.data().system || 'your recorded system'}… this can take up to a minute.`);
+  try {
+    const r = await fetch(`${api.remotePath('spansh-route')}?${q}`, {cache: 'no-store', signal: AbortSignal.timeout(65000)});
+    const body = await r.json(); if (!r.ok) throw Error(body.error || 'Route planning unavailable');
+    planned = body; selectedStop = null; el('gplan-clear').disabled = false; renderPlan();
+    const pts = planned.stops.map(s => s.position), mid = [0, 1, 2].map(i => (Math.min(...pts.map(p => p[i])) + Math.max(...pts.map(p => p[i]))) / 2);
+    lookAt(mid, Math.max(30, Math.max(...pts.map(p => Math.hypot(...p.map((v, i) => v - mid[i])))) * 1.25));
+  } catch (e) { put('gplan-status', e.name === 'TimeoutError' ? 'Spansh did not answer in time. Try again.' : e.message); }
+  finally { planBusy = false; el('gplan-load').disabled = false; }
+}
+function renderPlan() {
+  const box = el('gplan-results'); box.replaceChildren();
+  if (!planned) { put('gplan-status', 'Starts from your recorded system.'); return; }
+  const neutrons = planned.stops.filter(s => s.neutron).length;
+  put('gplan-status', planned.type === 'riches'
+    ? `${planned.stops.filter(s => s.bodies.length).length} systems · about ${credits(planned.totalValue)} to map · ${planned.totalJumps} jumps. ${planned.notice}`
+    : `${planned.from} to ${planned.to}: ${planned.totalJumps} jumps · ${format(planned.distanceLy)} ly · ${neutrons} neutron boosts. ${planned.notice}`);
+  planned.stops.forEach((s, i) => {
+    const b = set('button'); b.type = 'button'; b.className = 'gplan-stop' + (s.neutron ? ' neutron' : '');
+    b.append(set('b', String(i + 1).padStart(2, '0')), set('strong', s.system), set('em', `${s.jumps} jump${s.jumps === 1 ? '' : 's'}${s.neutron ? ' · neutron' : ''}${s.value ? ' · ' + credits(s.value) : ''}`));
+    if (s.bodies.length) { const d = set('span', s.bodies.map(x => `${x.short} ${x.terraformable ? 'terraformable ' : ''}${(x.class || '').toLowerCase()}`).join(' · ')); d.className = 'bodies'; b.append(d); }
+    b.addEventListener('click', async () => {
+      selectedStop = s; api.drawSoon();
+      const ok = await api.copySystemName(s.system);
+      put('gplan-status', ok ? `Copied ${s.system}. Paste it into Elite’s Galaxy Map and plot the route there.` : `Copy unavailable. Enter ${s.system} in Elite’s Galaxy Map.`);
+    });
+    box.append(b);
+  });
+}
+function drawPlan(ctx) {
+  if (!planned) return;
+  const pts = planned.stops.map(s => api.screen(s.position));
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.shadowColor = 'rgba(255,255,255,.8)'; ctx.shadowBlur = 8; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]);
+  ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+  ctx.setLineDash([]); ctx.shadowBlur = 0;
+  planned.stops.forEach((s, i) => {
+    const [x, y] = pts[i], end = i === 0 || i === pts.length - 1, r = s === selectedStop ? 6 : end ? 4.5 : s.neutron || s.value ? 3.2 : 2;
+    ctx.fillStyle = s.neutron ? '#c6abff' : s.value ? '#8af0b3' : '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    if (s === selectedStop || end) { ctx.font = '700 10px ui-monospace,SFMono-Regular,monospace'; ctx.fillStyle = '#ffffff'; ctx.fillText(s.system.toUpperCase(), x + 9, y - 7); }
+  });
   ctx.restore();
 }
 
@@ -395,6 +457,7 @@ function drawLayers(ctx) {
   const b = api.bands();
   if (b.local < .999) drawLayersOn(ctx, 1 - b.local);
   drawTravels(ctx);
+  drawPlan(ctx);
   drawTrades(ctx);
   if (b.local < .95) {
     ctx.save(); ctx.font = '700 10px ui-monospace,SFMono-Regular,monospace'; ctx.textAlign = 'left';
@@ -422,6 +485,11 @@ for (const id of ['layerDensity', 'layerLanes', 'layerHeat', 'layerStations', 's
   if (id === 'layerLive') { if (!layer('layerLive')) { tracers = []; drawTracers(performance.now()); } else pollLive(); }
   scheduleLayers(); api.drawSoon();
 });
+el('gplan-type').addEventListener('change', planTypeChanged);
+document.querySelector('.route-plan').addEventListener('toggle', () => { const r = api.data().routeProfile?.maxJumpRange; if (!el('gplan-range').value && r) el('gplan-range').value = (Math.floor(r * 10) / 10).toFixed(1); });
+el('gplan-load').addEventListener('click', planRoute);
+el('gplan-to').addEventListener('keydown', e => { if (e.key === 'Enter') planRoute(); });
+el('gplan-clear').addEventListener('click', () => { planned = null; selectedStop = null; el('gplan-clear').disabled = true; renderPlan(); api.drawSoon(); });
 el('layerTravels').addEventListener('change', () => { if (layer('layerTravels') && !travels) fetchTravels(); api.drawSoon(); });
 fetchTravels(); setInterval(fetchTravels, 60000);
 refreshStatus(); setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);

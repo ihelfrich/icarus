@@ -102,3 +102,8 @@ body.map-focus .mast,body.map-focus .telemetry,body.map-focus .route-insight,bod
 @media(max-width:600px){.brief{left:10px;top:60px;width:calc(100% - 20px);max-height:60%}.brief-worth{padding-left:0}}
 .key.travels{background:#ffdf8d;box-shadow:0 0 6px #ffdf8d}
 .travel-stats{flex-basis:100%;font:11px/1.4 ui-monospace,monospace;color:#afc9d2}
+.gplan-stop{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:baseline;width:100%;text-align:left;padding:7px 9px;clip-path:none!important}
+.gplan-stop b{font:700 10px ui-monospace,monospace;color:var(--copper)}
+.gplan-stop em{font-style:normal;font-size:11px;color:#afc9d2}
+.gplan-stop .bodies{grid-column:2/-1;font-size:11px;color:#afc9d2}
+.gplan-stop.neutron strong{color:var(--violet)}
