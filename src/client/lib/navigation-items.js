@@ -65,6 +65,14 @@ function NavPanelNavItems (activePanel, query) {
         pathname: '/nav/nearby',
         query
       }
+    },
+    {
+      name: 'Port',
+      icon: 'coriolis-starport',
+      url: {
+        pathname: '/nav/port',
+        query
+      }
     }
   ]
   navigationItems.forEach(item => {

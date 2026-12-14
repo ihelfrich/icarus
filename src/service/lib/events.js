@@ -61,6 +61,19 @@ eventHandlers.getNearbySystems = async ({ radius, byJumpRange } = {}) => {
   }
 }
 
+const nearestPortLookup = require('../nearest-port').createLookup()
+eventHandlers.getNearestPort = async ({ service = 'refuel', pad = 2 } = {}) => {
+  try {
+    const system = await eventHandlers.getSystem({})
+    if (!system?.name) return { error: 'POSITION_UNKNOWN' }
+    const result = await nearestPortLookup({ system: system.name, service, pad })
+    return { ...result, origin: system.name }
+  } catch (e) {
+    console.error('ERROR_GET_NEAREST_PORT', e)
+    return { error: 'LOOKUP_FAILED', status: e.status || 500 }
+  }
+}
+
 // TODO Define these in another file / merge with eventHandlers before porting
 // over existing event handlers from the internal build
 const ICARUS_EVENTS = {
