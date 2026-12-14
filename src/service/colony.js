@@ -7,7 +7,7 @@ const {commodityName} = require('./hauler')
 
 // Checked on 14 Dec 2026. Range and claim window: Frontier's guide. Port deadline and retry wait: the community wiki.
 const RULES = {claimRangeLy: 15, beaconHours: 24, primaryPortWeeks: 4, retryDays: 3, oneClaimAtATime: true,
-  claimCost: 'Depends on the type of port you choose. The colonisation contact shows the price before you pay.',
+  claimCost: 'The claim price depends on the type of port you choose. The colonisation contact shows the price before you pay.',
   source: 'https://www.elitedangerous.com/news/system-colonisation-guide'}
 const AGENT = 'EliteCockpit/1.0', SEARCH = 'https://spansh.co.uk/api/systems/search'
 const fail = (status, message) => Object.assign(new Error(message), {status})
