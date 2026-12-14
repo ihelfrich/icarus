@@ -136,6 +136,7 @@
     el('c-next').textContent = d.next && d.next.name ? `${d.next.name} · ${d.next.kind}${d.next.scoopable ? ' · fuel' : d.next.scoopable === false ? ' · no fuel' : ''}${d.next.remaining != null ? ` · ${d.next.remaining} left` : ''}` : 'no target'
     // Buttons that only do something in supercruise are dimmed outside it.
     for (const b of document.querySelectorAll('[data-needs=supercruise]')) b.classList.toggle('notnow', d.live && !f.supercruise)
+    for (const b of document.querySelectorAll('[data-needs=scanner]')) b.classList.toggle('notnow', d.live && d.gui !== 9)
     const chips = el('c-chips'); chips.replaceChildren()
     if (d.live) {
       if (f.overheating) chips.append(chip('Overheating', 'bad'))
@@ -152,28 +153,48 @@
     }
   }
   // ---- live view: the game window behind the steering pad, fetched only while switched on and visible ----
-  let viewing = localStorage.getItem('deck.view') === 'on', viewTimer = 0, viewNote = ''
+  let viewing = localStorage.getItem('deck.view') === 'on', viewTimer = 0, viewNote = '', viewMode = 'stream'
   const viewImage = el('view'), viewButton = el('view-toggle')
-  function nextFrame() {
+  const painted = () => { viewImage.hidden = false; viewNote = ''; if (pad.dataset.off !== 'true') el('pad-hint').textContent = 'Drag on the picture to steer' }
+  // Why there is no picture, in the Mac's words; empty when a picture is in fact available.
+  async function explain() {
+    try { const r = await fetch(`${base}/flight/view.jpg`, {cache: 'no-store', signal: AbortSignal.timeout(4000)}); viewNote = r.ok ? '' : (await r.json()).error || 'Live view unavailable' } catch { viewNote = 'No connection to the Mac' }
+    if (viewNote) { viewImage.hidden = true; el('pad-hint').textContent = viewNote }
+  }
+  // The Mac pushes pictures down one connection as it captures them. A browser that cannot show such a stream
+  // falls back to asking for one picture after another.
+  function startView() {
     clearTimeout(viewTimer)
     if (!viewing || document.hidden) return
-    viewImage.src = `${base}/flight/view.jpg?t=${Date.now()}`
+    if (viewMode === 'poll') { viewImage.src = `${base}/flight/view.jpg?t=${Date.now()}`; return }
+    viewImage.src = `${base}/flight/view.mjpeg?t=${Date.now()}`
+    let waited = 0
+    const watch = async () => {
+      if (!viewing || viewMode !== 'stream') return
+      if (viewImage.naturalWidth) return painted()
+      if ((waited += 300) < 3000) { viewTimer = setTimeout(watch, 300); return }
+      await explain()
+      if (!viewNote) viewMode = 'poll'
+      viewTimer = setTimeout(startView, viewNote ? 2000 : 0)
+    }
+    viewTimer = setTimeout(watch, 300)
   }
-  viewImage.addEventListener('load', () => { viewImage.hidden = false; viewNote = ''; if (pad.dataset.off !== 'true') el('pad-hint').textContent = 'Drag on the picture to steer'; viewTimer = setTimeout(nextFrame, 120) })
+  viewImage.addEventListener('load', () => { painted(); if (viewMode === 'poll') viewTimer = setTimeout(startView, 15) })
   viewImage.addEventListener('error', async () => {
-    if (!viewing) return
-    viewImage.hidden = true
-    try { const r = await fetch(`${base}/flight/view.jpg`, {cache: 'no-store', signal: AbortSignal.timeout(4000)}); viewNote = r.ok ? '' : (await r.json()).error || 'Live view unavailable' } catch { viewNote = 'No connection to the Mac' }
-    if (viewNote) el('pad-hint').textContent = viewNote
-    viewTimer = setTimeout(nextFrame, 2000)
+    if (!viewing || !viewImage.getAttribute('src')) return
+    clearTimeout(viewTimer); await explain()
+    // A picture exists but the stream failed: this Mac or browser cannot stream, so ask picture by picture.
+    if (!viewNote && viewMode === 'stream') { viewMode = 'poll'; return startView() }
+    viewTimer = setTimeout(startView, 2000)
   })
   function showView() {
     viewButton.setAttribute('aria-pressed', String(viewing)); viewButton.textContent = viewing ? 'Live view on' : 'Live view off'
     pad.classList.toggle('live', viewing); document.body.classList.toggle('viewing', viewing)
-    if (viewing) nextFrame(); else { clearTimeout(viewTimer); viewImage.hidden = true; viewImage.removeAttribute('src'); viewNote = ''; refresh() }
+    if (viewing) startView(); else { clearTimeout(viewTimer); viewImage.hidden = true; viewImage.removeAttribute('src'); viewNote = ''; refresh() }
   }
   viewButton.addEventListener('click', () => { viewing = !viewing; localStorage.setItem('deck.view', viewing ? 'on' : 'off'); showView() })
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) nextFrame() })
+  // A hidden page drops the stream so the Mac stops capturing, and picks it up again when shown.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(viewTimer); viewImage.removeAttribute('src') } else startView() })
   showView()
 
   // Keep the screen awake while the deck is open, where the browser allows it.

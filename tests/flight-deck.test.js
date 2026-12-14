@@ -25,7 +25,8 @@ test('key names map to macOS key codes and unknown names map to nothing', () => 
 test('the flight deck lists only flying actions, none that fire weapons or destroy the ship', () => {
   const ids = ACTIONS.map(a => a.id)
   for (const need of ['HyperSuperCombination', 'TargetNextRouteSystem', 'SetSpeedZero', 'SetSpeed100', 'PitchUpButton', 'YawLeftButton']) assert.ok(ids.includes(need), need)
-  for (const never of ['SelfDestruct', 'SecondaryFire', 'EjectAllCargo', 'DeployHardpointToggle']) assert.ok(!ids.includes(never), never)
+  // Hardpoints are on the deck because a ship cannot jump until they are retracted.
+  for (const never of ['SelfDestruct', 'SecondaryFire', 'EjectAllCargo']) assert.ok(!ids.includes(never), never)
 })
 
 test('the start preset names the ship bindings file to read', () => {
@@ -146,4 +147,14 @@ test('menu arrows are refused in flight with no menu open, since they share keys
     await d.press({action: 'UI_Down', phase: 'tap'}); assert.ok(sent.length > before, JSON.stringify(ok))
     await d.press({action: 'UI_Down', phase: 'up'})
   }
+})
+
+test('the deck carries thrusters, targeting, power and scanner controls, and still no way to drop cargo or self-destruct', () => {
+  const ids = new Set(ACTIONS.map(a => a.id))
+  for (const id of ['LeftThrustButton', 'RightThrustButton', 'UpThrustButton', 'DownThrustButton', 'ToggleFlightAssist', 'DeployHardpointToggle',
+    'SelectTarget', 'CycleNextTarget', 'SelectHighestThreat', 'IncreaseEnginesPower', 'IncreaseSystemsPower', 'IncreaseWeaponsPower', 'ResetPowerDistribution',
+    'PlayerHUDModeToggle', 'OrbitLinesToggle', 'QuickCommsPanel', 'ExplorationFSSQuit', 'ExplorationFSSRadioTuningX_Increase', 'ExplorationFSSRadioTuningX_Decrease', 'ExplorationFSSTarget']) assert.ok(ids.has(id), id)
+  for (const a of ACTIONS) assert.doesNotMatch(a.id, /Eject|SelfDestruct|SecondaryFire|Chaff|ShieldCell|FireGroup/i)
+  const kinds = Object.fromEntries(ACTIONS.map(a => [a.id, a.kind]))
+  assert.equal(kinds.LeftThrustButton, 'hold'); assert.equal(kinds.ExplorationFSSRadioTuningX_Increase, 'hold'); assert.equal(kinds.SelectTarget, 'tap')
 })

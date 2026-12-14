@@ -29,6 +29,7 @@
 </section>
 <p class="status" id="status" role="status" aria-live="polite">One touch sends one key press to Elite. Nothing here flies the ship for you.</p>
 <main class="deck">
+  <div class="col">
   <section class="pane jump" aria-label="Jump">
     <button type="button" class="key big" data-action="HyperSuperCombination">Jump</button>
     <div class="row">
@@ -39,9 +40,29 @@
     <div class="row">
       <button type="button" class="key" data-action="GalaxyMapOpen">Galaxy map</button>
       <button type="button" class="key" data-action="SystemMapOpen">System map</button>
-      <button type="button" class="key" data-action="ExplorationFSSEnter" data-needs="supercruise">System scanner</button>
+      <button type="button" class="key" data-action="ExplorationFSSEnter" data-needs="supercruise" data-note=" · supercruise only">System scanner</button>
     </div>
   </section>
+  <section class="pane thrust" aria-label="Thrusters">
+    <h2>Thrusters</h2>
+    <div class="dpad">
+      <button type="button" class="key up" data-action="UpThrustButton">Up</button>
+      <button type="button" class="key left" data-action="LeftThrustButton">Left</button>
+      <button type="button" class="key right" data-action="RightThrustButton">Right</button>
+      <button type="button" class="key down" data-action="DownThrustButton">Down</button>
+    </div>
+  </section>
+  <section class="pane scan" aria-label="System scanner">
+    <h2>System scanner</h2>
+    <div class="row four">
+      <button type="button" class="key" data-action="ExplorationFSSRadioTuningX_Decrease" data-needs="scanner" data-note=" · in scanner">Tune ◀</button>
+      <button type="button" class="key" data-action="ExplorationFSSRadioTuningX_Increase" data-needs="scanner" data-note=" · in scanner">Tune ▶</button>
+      <button type="button" class="key" data-action="ExplorationFSSTarget" data-needs="scanner" data-note=" · in scanner">Zoom</button>
+      <button type="button" class="key" data-action="ExplorationFSSQuit" data-needs="scanner" data-note=" · in scanner">Leave</button>
+    </div>
+  </section>
+  </div>
+  <div class="col">
   <section class="pane steer" aria-label="Steering">
     <button type="button" id="view-toggle" aria-pressed="false">Live view off</button>
     <div class="pad" id="pad" role="application" aria-label="Steering pad. Drag from the center to pitch and yaw."><img id="view" alt="Live view of the game window" hidden><i id="pad-dot"></i><span class="pad-hint" id="pad-hint">Drag to steer</span></div>
@@ -50,6 +71,24 @@
       <button type="button" class="key" data-action="RollRightButton">Roll right</button>
     </div>
   </section>
+  <section class="pane target" aria-label="Targets and power">
+    <h2>Targets</h2>
+    <div class="row four">
+      <button type="button" class="key" data-action="SelectTarget">Ahead</button>
+      <button type="button" class="key" data-action="CycleNextTarget">Next</button>
+      <button type="button" class="key" data-action="SelectHighestThreat">Threat</button>
+      <button type="button" class="key" data-action="QuickCommsPanel">Quick comms</button>
+    </div>
+    <h2>Power</h2>
+    <div class="row four">
+      <button type="button" class="key" data-action="IncreaseSystemsPower">Systems</button>
+      <button type="button" class="key" data-action="IncreaseEnginesPower">Engines</button>
+      <button type="button" class="key" data-action="IncreaseWeaponsPower">Weapons</button>
+      <button type="button" class="key" data-action="ResetPowerDistribution">Balance</button>
+    </div>
+  </section>
+  </div>
+  <div class="col">
   <section class="pane throttle" aria-label="Throttle">
     <h2>Throttle</h2>
     <div class="row five">
@@ -77,6 +116,12 @@
       <button type="button" class="key" data-action="ShipSpotLightToggle">Lights</button>
       <button type="button" class="key" data-action="NightVisionToggle">Night vision</button>
     </div>
+    <div class="row four">
+      <button type="button" class="key" data-action="DeployHardpointToggle" title="Retract hardpoints before a jump">Hardpoints</button>
+      <button type="button" class="key" data-action="ToggleFlightAssist">Flight assist</button>
+      <button type="button" class="key" data-action="PlayerHUDModeToggle">HUD mode</button>
+      <button type="button" class="key" data-action="OrbitLinesToggle">Orbit lines</button>
+    </div>
   </section>
   <section class="pane menu" aria-label="Menus">
     <h2>Menus</h2>
@@ -99,6 +144,7 @@
       <button type="button" class="key" data-action="FocusRadarPanel">Role</button>
     </div>
   </section>
+  </div>
 </main>
 <p class="unbound" id="unbound" hidden></p>
 </body>

@@ -135,6 +135,15 @@ async function serve(req, res, token) {
       res.writeHead(response.status, {'Content-Type': 'application/json; charset=utf-8'}); return res.end(bytes)
     } catch { res.writeHead(503, {'Content-Type': 'application/json'}); return res.end('{"error":"Fly-by-wire unavailable"}') }
   }
+  // Live view as a pushed stream of pictures, piped straight through. Closing either end closes the other.
+  if (pathname === '/api/flight/view.mjpeg') {
+    const upstream = require('http').get('http://127.0.0.1:3300/cockpit/flight/view.mjpeg', r => {
+      res.writeHead(r.statusCode, {'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store'}); r.pipe(res)
+    })
+    upstream.on('error', () => { if (!res.headersSent) res.writeHead(503, {'Content-Type': 'application/json'}); res.end(res.headersSent && res.getHeader('Content-Type') !== 'application/json' ? undefined : '{"error":"Live view unavailable"}') })
+    res.on('close', () => upstream.destroy())
+    return
+  }
   // Live view of the game window: a picture, passed through as one.
   if (pathname === '/api/flight/view.jpg') {
     try {

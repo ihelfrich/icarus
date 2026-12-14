@@ -78,8 +78,29 @@ function createFlightService({deck, bindingsDir, instruments, view, binary = pat
     if (f.status !== 'ok') return refuse(503, NO_VIEW[f.status] || 'Live view unavailable')
     res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Content-Length', f.jpeg.length); res.end(f.jpeg)
   }
+  // The same pictures pushed down one connection as they are captured, which is far quicker than a request per frame.
+  // A viewer that cannot keep up misses frames instead of falling behind.
+  let streams = 0
+  function serveStream(req, res) {
+    res.setHeader('Cache-Control', 'no-store')
+    const refuse = (status, error) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({error})) }
+    if (req.method !== 'GET') return refuse(405, 'Use GET')
+    if (req.headers['sec-fetch-site'] === 'cross-site' || !sameOrigin(req)) return refuse(403, 'Cross-site request refused')
+    if (!view || !view.subscribe) return refuse(503, NO_VIEW.missing)
+    if (streams >= 4) return refuse(503, 'Too many live views are open')
+    res.writeHead(200, {'Content-Type': 'multipart/x-mixed-replace; boundary=frame', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'}); res.flushHeaders()
+    streams++
+    const leave = view.subscribe(jpeg => {
+      if (res.writableNeedDrain || res.destroyed) return
+      res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`); res.write(jpeg); res.write('\r\n')
+    })
+    let over = false
+    const end = () => { if (over) return; over = true; streams--; leave() }
+    res.on('close', end); res.on('error', end)
+  }
   async function handler(req, res, next) {
     const pathname = req.url.split('?')[0]
+    if (pathname === '/cockpit/flight/view.mjpeg') return serveStream(req, res)
     if (pathname === '/cockpit/flight/view.jpg') return serveView(req, res)
     if (pathname !== '/cockpit/flight/status' && pathname !== '/cockpit/flight/instruments' && !posts[pathname]) return next()
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')

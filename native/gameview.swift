@@ -4,7 +4,7 @@
 //   gameview --check                    prints "allowed" or "denied" (Screen Recording permission)
 //   gameview --front                    prints the focused window as "app | title"
 //   gameview --windows                  lists windows that might be the game
-//   gameview [--fps 5] [--width 960]    frames on stdout, each a 4-byte big-endian length then a JPEG;
+//   gameview [--fps 20] [--width 960]   frames on stdout, each a 4-byte big-endian length then a JPEG;
 //                                       one status word per line on stderr: ok, nowindow, permission
 // It exits when its stdin closes, so it never outlives the service that started it.
 import Foundation
@@ -12,6 +12,8 @@ import AppKit
 import ScreenCaptureKit
 import CoreGraphics
 import ImageIO
+import CoreImage
+import CoreMedia
 import UniformTypeIdentifiers
 
 let args = CommandLine.arguments
@@ -48,7 +50,8 @@ if args.contains("--windows") {
     }
     RunLoop.main.run()
 }
-let fps = min(15, max(1, option("--fps", 5))), maxWidth = min(1920, max(320, option("--width", 960)))
+let fps = min(30, max(1, option("--fps", 20))), maxWidth = min(1920, max(320, option("--width", 960)))
+let quality = min(0.9, max(0.2, option("--quality", 0.45)))
 let pattern = try! NSRegularExpression(pattern: "elite.{0,3}dangerous", options: [.caseInsensitive])
 func matches(_ text: String?) -> Bool {
     guard let text, !text.isEmpty else { return false }
@@ -64,11 +67,32 @@ func gameWindow() async -> SCWindow? {
         .filter { $0.frame.width >= 320 && $0.frame.height >= 200 && (matches($0.title) || matches($0.owningApplication?.applicationName)) }
         .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
 }
-func jpeg(_ image: CGImage) -> Data? {
-    let data = NSMutableData()
-    guard let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
-    return CGImageDestinationFinalize(dest) ? data as Data : nil
+// One continuous capture stream, which is far quicker than taking a screenshot per frame. The newest frame
+// is sent again once a second while the picture is still, so a paused game does not look like a lost view.
+final class Frames: NSObject, SCStreamOutput, SCStreamDelegate {
+    let queue = DispatchQueue(label: "gameview.frames")
+    let context = CIContext()
+    let quality: Double
+    var last: Data? = nil, lastSent = Date.distantPast, stopped = false
+    init(quality: Double) { self.quality = quality }
+    func send(_ data: Data) {
+        var length = UInt32(data.count).bigEndian
+        var frame = Data(bytes: &length, count: 4); frame.append(data)
+        do { try FileHandle.standardOutput.write(contentsOf: frame) } catch { exit(0) }
+        lastSent = Date(); status("ok")
+    }
+    func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, let pixels = buffer.imageBuffer,
+              let info = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let raw = info.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let data = context.jpegRepresentation(of: CIImage(cvPixelBuffer: pixels), colorSpace: space,
+                  options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: quality]) else { return }
+        last = data; send(data)
+    }
+    func stream(_ stream: SCStream, didStopWithError error: Error) { queue.async { self.stopped = true } }
+    func keepAlive() { queue.async { if let last = self.last, Date().timeIntervalSince(self.lastSent) > 1 { self.send(last) } } }
+    func isStopped() -> Bool { queue.sync { stopped } }
 }
 
 // A command-line program must open its window-server connection before it can capture.
@@ -78,26 +102,26 @@ signal(SIGPIPE, SIG_IGN)
 
 Task {
     if !CGPreflightScreenCaptureAccess() { status("permission"); _ = CGRequestScreenCaptureAccess(); exit(3) }
-    var window: SCWindow? = nil, found = Date.distantPast
     while true {
-        let started = Date()
-        if window == nil || started.timeIntervalSince(found) > 5 { window = await gameWindow(); found = started }
-        guard let w = window else { status("nowindow"); try? await Task.sleep(nanoseconds: 2_000_000_000); continue }
+        guard let w = await gameWindow() else { status("nowindow"); try? await Task.sleep(nanoseconds: 2_000_000_000); continue }
         let config = SCStreamConfiguration()
-        let scale = min(1, maxWidth / max(1, w.frame.width))
-        config.width = max(2, Int(w.frame.width * scale)); config.height = max(2, Int(w.frame.height * scale))
-        config.showsCursor = false
+        let scale = min(1, maxWidth / max(1, w.frame.width)), size = w.frame.size
+        config.width = max(2, Int(size.width * scale)) & ~1; config.height = max(2, Int(size.height * scale)) & ~1
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
+        config.pixelFormat = kCVPixelFormatType_32BGRA; config.queueDepth = 3; config.showsCursor = false
+        let frames = Frames(quality: quality)
+        let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: w), configuration: config, delegate: frames)
         do {
-            let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w), configuration: config)
-            if let data = jpeg(image) {
-                var length = UInt32(data.count).bigEndian
-                var frame = Data(bytes: &length, count: 4); frame.append(data)
-                do { try FileHandle.standardOutput.write(contentsOf: frame) } catch { exit(0) }
-                status("ok")
-            }
-        } catch { window = nil }
-        let wait = 1 / fps - Date().timeIntervalSince(started)
-        if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: frames.queue)
+            try await stream.startCapture()
+        } catch { try? await Task.sleep(nanoseconds: 1_000_000_000); continue }
+        // Run until the stream ends, the window goes away or it changes size.
+        var checks = 0
+        while !frames.isStopped() {
+            try? await Task.sleep(nanoseconds: 500_000_000); frames.keepAlive(); checks += 1
+            if checks % 6 == 0 { guard let now = await gameWindow(), now.windowID == w.windowID, now.frame.size == size else { break } }
+        }
+        try? await stream.stopCapture()
     }
 }
 RunLoop.main.run()

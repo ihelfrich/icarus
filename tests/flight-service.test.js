@@ -97,3 +97,23 @@ test('the front window is read as app and title, with the app name alone as the 
   const bare = createFrontmost({probe: async () => '', run: async (cmd, args) => args[0] === 'front' ? 'ASN:0x0-0x1' : '"LSDisplayName"="wine"'})
   assert.equal(await bare(), 'wine')
 })
+
+test('the live view is also pushed as a stream of pictures, one part per frame', async () => {
+  let push = null, left = 0
+  const view = {frame: () => ({status: 'starting'}), stop() {}, subscribe(fn) { push = fn; return () => { left++ } }}
+  const svc = createFlightService({deck: fakeDeck([]), view})
+  const server = http.createServer((req, res) => svc.handler(req, res, () => { res.statusCode = 404; res.end() }))
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${server.address().port}/cockpit/flight/view.mjpeg`
+  try {
+    assert.equal((await fetch(url, {headers: {'Sec-Fetch-Site': 'cross-site'}})).status, 403)
+    const ac = new AbortController(), r = await fetch(url, {signal: ac.signal})
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /^multipart\/x-mixed-replace; ?boundary=frame/)
+    push(Buffer.from('JPEGONE')); push(Buffer.from('JPEGTWO'))
+    const reader = r.body.getReader(); let text = ''
+    while (!text.includes('JPEGTWO')) { const {value, done} = await reader.read(); if (done) break; text += Buffer.from(value).toString('latin1') }
+    assert.match(text, /--frame\r\nContent-Type: image\/jpeg\r\nContent-Length: 7\r\n\r\nJPEGONE\r\n--frame\r\n/)
+    ac.abort(); await new Promise(r => setTimeout(r, 50))
+    assert.equal(left, 1, 'the stream unsubscribes when the viewer goes away')
+  } finally { server.close(); svc.stop() }
+})
