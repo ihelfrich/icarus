@@ -68,3 +68,24 @@ test('instruments are served read-only, and their absence is reported plainly', 
   const s = await serve(fakeDeck([]))
   try { assert.equal((await fetch(s.base + '/cockpit/flight/instruments')).status, 503) } finally { await s.close() }
 })
+
+test('the live view is served as a picture, with a plain reason when there is none', async () => {
+  let state = {status: 'ok', jpeg: Buffer.from([0xff, 0xd8, 0xff, 1, 2])}
+  const svc = createFlightService({deck: fakeDeck([]), view: {frame: () => state, stop() {}}})
+  const server = http.createServer((req, res) => svc.handler(req, res, () => { res.statusCode = 404; res.end() }))
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${server.address().port}/cockpit/flight/view.jpg`
+  try {
+    const r = await fetch(url + '?t=1'); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/jpeg')
+    assert.equal(Buffer.from(await r.arrayBuffer()).length, 5)
+    state = {status: 'nowindow'}
+    const none = await fetch(url); assert.equal(none.status, 503); assert.match((await none.json()).error, /Elite window/)
+    assert.equal((await fetch(url, {headers: {'Sec-Fetch-Site': 'cross-site'}})).status, 403)
+  } finally { await new Promise(r => server.close(r)) }
+})
+
+test('the deck treats Elite under Wine as the game being in front', () => {
+  const {GAME_PATTERN} = require('../src/service/flight-deck')
+  for (const name of ['wine', 'Elite Dangerous', 'EliteDangerous64']) assert.ok(GAME_PATTERN.test(name), name)
+  for (const name of ['Claude', 'Steam', 'Safari', 'Highball', 'Wineskin Winery']) assert.ok(!GAME_PATTERN.test(name), name)
+})

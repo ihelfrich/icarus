@@ -135,6 +135,15 @@ async function serve(req, res, token) {
       res.writeHead(response.status, {'Content-Type': 'application/json; charset=utf-8'}); return res.end(bytes)
     } catch { res.writeHead(503, {'Content-Type': 'application/json'}); return res.end('{"error":"Fly-by-wire unavailable"}') }
   }
+  // Live view of the game window: a picture, passed through as one.
+  if (pathname === '/api/flight/view.jpg') {
+    try {
+      const response = await fetch('http://127.0.0.1:3300/cockpit/flight/view.jpg', {signal: AbortSignal.timeout(4000)})
+      const bytes = Buffer.from(await response.arrayBuffer())
+      if (bytes.length > 4_000_000) throw Error('large')
+      res.writeHead(response.status, {'Content-Type': response.ok ? 'image/jpeg' : 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}); return res.end(bytes)
+    } catch { res.writeHead(503, {'Content-Type': 'application/json'}); return res.end('{"error":"Live view unavailable"}') }
+  }
   if (files.has(pathname)) {
     const [file, type] = files.get(pathname)
     try { const data = fs.readFileSync(path.join(assets, file)); res.writeHead(200, {'Content-Type':type}); return res.end(data) }

@@ -106,7 +106,11 @@ function createBindingsReader(dir) {
 
 const HOLD_MS = 600, TAP_MS = 60, MAX_PER_SECOND = 30
 
-function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, gamePattern = /elite/i}) {
+// The front application's name when the game has focus. Under Highball the game is a Wine process, and
+// macOS reports it simply as "wine".
+const GAME_PATTERN = /^wine$|elite.{0,3}dangerous/i
+
+function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, gamePattern = GAME_PATTERN}) {
   let armedUntil = 0, recent = []
   const held = new Map() // action id -> {binding, timer}
   const armed = () => now() < armedUntil
@@ -155,4 +159,4 @@ function createDeck({bindings, sender, frontmost, now = () => Date.now(), setTim
   return {press, arm, disarm, status, releaseAll}
 }
 
-module.exports = {ACTIONS, KEYCODES, keycodeFor, activePreset, resolveBindings, bindKeys, createBindingsReader, createDeck}
+module.exports = {GAME_PATTERN, ACTIONS, KEYCODES, keycodeFor, activePreset, resolveBindings, bindKeys, createBindingsReader, createDeck}

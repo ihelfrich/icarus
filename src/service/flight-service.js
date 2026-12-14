@@ -47,7 +47,7 @@ function createFrontmost(run = (cmd, args) => new Promise(resolve => execFile(cm
   }
 }
 
-function createFlightService({deck, bindingsDir, instruments, binary = path.join(__dirname, '..', '..', '..', 'bin', 'keysender'), gamePattern} = {}) {
+function createFlightService({deck, bindingsDir, instruments, view, binary = path.join(__dirname, '..', '..', '..', 'bin', 'keysender'), gamePattern} = {}) {
   let sender = null, frontmost = null
   if (!deck) {
     sender = createSender(binary); frontmost = createFrontmost()
@@ -58,8 +58,21 @@ function createFlightService({deck, bindingsDir, instruments, binary = path.join
     '/cockpit/flight/arm': b => deck.arm(Number.isFinite(b.minutes) ? b.minutes * 60000 : undefined),
     '/cockpit/flight/disarm': () => deck.disarm(),
   }
+  const NO_VIEW = {starting: 'Starting the live view', nowindow: 'Elite window not found. Start the game.', missing: 'Live view helper is not built',
+    permission: 'The Mac needs Screen Recording permission for the live view. Allow it in System Settings, Privacy and Security.', stopped: 'Live view stopped. Trying again shortly.'}
+  function serveView(req, res) {
+    res.setHeader('Cache-Control', 'no-store')
+    const refuse = (status, error) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({error})) }
+    if (req.method !== 'GET') return refuse(405, 'Use GET')
+    // Another website must not be able to switch screen capture on by embedding this address.
+    if (req.headers['sec-fetch-site'] === 'cross-site' || !sameOrigin(req)) return refuse(403, 'Cross-site request refused')
+    const f = view ? view.frame() : {status: 'missing'}
+    if (f.status !== 'ok') return refuse(503, NO_VIEW[f.status] || 'Live view unavailable')
+    res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Content-Length', f.jpeg.length); res.end(f.jpeg)
+  }
   async function handler(req, res, next) {
     const pathname = req.url.split('?')[0]
+    if (pathname === '/cockpit/flight/view.jpg') return serveView(req, res)
     if (pathname !== '/cockpit/flight/status' && pathname !== '/cockpit/flight/instruments' && !posts[pathname]) return next()
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
     try {
@@ -81,7 +94,7 @@ function createFlightService({deck, bindingsDir, instruments, binary = path.join
       res.end(JSON.stringify(await posts[pathname](body)))
     } catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error: e.message || 'Fly-by-wire unavailable'})) }
   }
-  function stop() { try { deck.disarm() } catch {} if (sender) sender.stop() }
+  function stop() { try { deck.disarm() } catch {} if (sender) sender.stop(); if (view) view.stop() }
   return {handler, stop, deck}
 }
 

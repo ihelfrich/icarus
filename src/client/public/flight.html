@@ -43,7 +43,8 @@
     </div>
   </section>
   <section class="pane steer" aria-label="Steering">
-    <div class="pad" id="pad" role="application" aria-label="Steering pad. Drag from the center to pitch and yaw."><i id="pad-dot"></i><span class="pad-hint" id="pad-hint">Drag to steer</span></div>
+    <button type="button" id="view-toggle" aria-pressed="false">Live view off</button>
+    <div class="pad" id="pad" role="application" aria-label="Steering pad. Drag from the center to pitch and yaw."><img id="view" alt="Live view of the game window" hidden><i id="pad-dot"></i><span class="pad-hint" id="pad-hint">Drag to steer</span></div>
     <div class="row">
       <button type="button" class="key" data-action="RollLeftButton">Roll left</button>
       <button type="button" class="key" data-action="RollRightButton">Roll right</button>

@@ -76,7 +76,7 @@
         button.title = a?.bound ? `Sends ${a.key}` : 'Not bound to a keyboard key in Elite'
       }
       const steerable = AXES.flat().filter(a => actions.get(a)?.bound).length
-      pad.dataset.off = String(!steerable); el('pad-hint').textContent = steerable === 4 ? 'Drag to steer' : steerable ? 'Some steering keys are not bound' : 'Bind pitch and yaw keys in Elite to steer'
+      pad.dataset.off = String(!steerable); if (!(typeof viewing !== 'undefined' && viewing)) el('pad-hint').textContent = steerable === 4 ? 'Drag to steer' : steerable ? 'Some steering keys are not bound' : 'Bind pitch and yaw keys in Elite to steer'
       const missing = s.actions.filter(a => !a.bound).map(a => a.label)
       el('unbound').hidden = !missing.length
       el('unbound').textContent = missing.length ? `Not bound to a keyboard key in Elite, so switched off here: ${missing.join(', ')}. Bind each one under Options, Controls, then reload.` : ''
@@ -149,6 +149,31 @@
       if (f.hardpoints) chips.append(chip('Hardpoints out', 'warn'))
     }
   }
+  // ---- live view: the game window behind the steering pad, fetched only while switched on and visible ----
+  let viewing = localStorage.getItem('deck.view') === 'on', viewTimer = 0, viewNote = ''
+  const viewImage = el('view'), viewButton = el('view-toggle')
+  function nextFrame() {
+    clearTimeout(viewTimer)
+    if (!viewing || document.hidden) return
+    viewImage.src = `${base}/flight/view.jpg?t=${Date.now()}`
+  }
+  viewImage.addEventListener('load', () => { viewImage.hidden = false; viewNote = ''; if (pad.dataset.off !== 'true') el('pad-hint').textContent = 'Drag on the picture to steer'; viewTimer = setTimeout(nextFrame, 120) })
+  viewImage.addEventListener('error', async () => {
+    if (!viewing) return
+    viewImage.hidden = true
+    try { const r = await fetch(`${base}/flight/view.jpg`, {cache: 'no-store', signal: AbortSignal.timeout(4000)}); viewNote = r.ok ? '' : (await r.json()).error || 'Live view unavailable' } catch { viewNote = 'No connection to the Mac' }
+    if (viewNote) el('pad-hint').textContent = viewNote
+    viewTimer = setTimeout(nextFrame, 2000)
+  })
+  function showView() {
+    viewButton.setAttribute('aria-pressed', String(viewing)); viewButton.textContent = viewing ? 'Live view on' : 'Live view off'
+    pad.classList.toggle('live', viewing); document.body.classList.toggle('viewing', viewing)
+    if (viewing) nextFrame(); else { clearTimeout(viewTimer); viewImage.hidden = true; viewImage.removeAttribute('src'); viewNote = ''; refresh() }
+  }
+  viewButton.addEventListener('click', () => { viewing = !viewing; localStorage.setItem('deck.view', viewing ? 'on' : 'off'); showView() })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nextFrame() })
+  showView()
+
   // Keep the screen awake while the deck is open, where the browser allows it.
   let lock = null
   async function stayAwake() { try { if (!lock && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null }) } } catch {} }
