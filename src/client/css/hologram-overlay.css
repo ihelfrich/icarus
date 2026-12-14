@@ -28,6 +28,46 @@
   opacity: .7;
   pointer-events: none;
 }
+/*
+ * Scanline sweep is anchored to .layout__overlay::after, not body::after.
+ * .layout__overlay is the app's own existing full-viewport overlay div
+ * (fx/fx.css: html[data-fx-crt="true"] .layout__overlay, position:fixed,
+ * z-index:10005, inset via top/left/bottom/right:0, always on). Its ::after
+ * is untouched by any other rule (layout.css even has a commented-out
+ * ".layout__overlay:after" stub reserving it), so this stays inside that
+ * div's own stacking context instead of colliding with a reserved body
+ * pseudo-element the way the starfield bug above did.
+ */
+.layout__overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .05) 0px,
+      rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .05) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(
+      0deg,
+      transparent 0%,
+      rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .25) 50%,
+      transparent 100%
+    );
+  background-size: 100% 100%, 100% 160px;
+  background-repeat: repeat, no-repeat;
+  background-position: 0 0, 0 -160px;
+  mix-blend-mode: overlay;
+  opacity: .6;
+  pointer-events: none;
+  animation: hologram-scan-sweep 7s linear infinite;
+}
+@keyframes hologram-scan-sweep {
+  0% { background-position: 0 0, 0 -160px; }
+  100% { background-position: 0 0, 0 100vh; }
+}
 .layout__full-width {
   position: relative;
 }
@@ -78,5 +118,5 @@ table tbody tr:hover td {
   background: rgba(var(--color-secondary-r), var(--color-secondary-g), var(--color-secondary-b), .08);
 }
 @media (prefers-reduced-motion: reduce) {
-  .layout__background::after { animation: none !important; }
+  .layout__background::after, .layout__overlay::after { animation: none !important; }
 }
