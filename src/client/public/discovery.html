@@ -35,9 +35,21 @@
 <section aria-labelledby="h-gaps">
   <h2 id="h-gaps">Systems no database has seen</h2>
   <p class="lede">The game numbers the systems in each cube of space from 0. When a cube's highest known system is number 91, numbers 0 to 90 exist too. The names below are missing from both public databases, so no commander running a companion tool has ever entered them. Where a cube carries two names, each missing system has one of the two, so try both in the galaxy map.</p>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Which cubes to survey"><button type="button" data-scope="reach" aria-pressed="true">One jump for certain</button><button type="button" data-scope="sunlike" aria-pressed="false">Sun-like stars</button><button type="button" data-scope="massive" aria-pressed="false">Massive and exotic</button></div>
+  </div>
   <p class="status" id="gap-status" role="status" aria-live="polite">Surveying the cubes around you. This takes up to a minute…</p>
   <ol class="loops" id="gaps"></ol>
   <p class="notice" id="gap-notice"></p>
+</section>
+<section aria-labelledby="h-stars">
+  <h2 id="h-stars">Rare stars near you</h2>
+  <div class="controls">
+    <div class="seg wrap" role="group" aria-label="Star type" id="star-types"></div>
+    <label class="check"><input type="checkbox" id="stars-open"> Only systems with unscanned bodies</label>
+  </div>
+  <p class="status" id="star-status" role="status" aria-live="polite">Pick a star type.</p>
+  <ol class="loops" id="stars"></ol>
 </section>
 <section aria-labelledby="h-near">
   <h2 id="h-near">Targets near you</h2>
@@ -57,6 +69,18 @@
   <p class="lede" id="far-summary"></p>
   <ol class="loops" id="regions"></ol>
   <p class="notice" id="notice"></p>
+</section>
+<section aria-labelledby="h-raxxla">
+  <h2 id="h-raxxla">Raxxla</h2>
+  <ul class="rules">
+    <li>Frontier has said Raxxla is in the game. In more than ten years, nobody has publicly found it, and no public database holds its location.</li>
+    <li>The in-game Codex gives the only official clues, in the Dark Wheel toast. Read it in your Codex under Knowledge Base.</li>
+    <li>This cockpit will not read the game's files or memory to look for it. That breaks Frontier's rules, and searchers who tried report nothing useful there.</li>
+    <li>What it can do is point you at places with no public explanation: permit-locked systems nobody lives in, listed below, and the unseen systems and rare stars above.</li>
+  </ul>
+  <h3>Locked systems nearest you</h3>
+  <p class="status" id="locked-status" role="status" aria-live="polite">Looking for permit-locked systems…</p>
+  <ol class="loops" id="locked"></ol>
 </section>
 </body>
 </html>

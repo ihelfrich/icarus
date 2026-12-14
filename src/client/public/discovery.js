@@ -94,22 +94,26 @@
   fetch(`${base}/discovery-log`, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject()).then(record).catch(() => { el('mine-summary').textContent = 'Your record is unavailable right now.' })
 
   // The naming-gap survey is the slow one, so it runs on its own and fills in when ready.
-  let gapTurn = 0
+  let gapTurn = 0, scope = 'reach'
   async function gaps() {
     const mine = ++gapTurn, status = el('gap-status')
     status.textContent = 'Surveying the cubes around you. This takes up to a minute…'; status.dataset.kind = ''; el('gaps').replaceChildren()
     try {
-      const r = await fetch(`${base}/boxel-survey?radius=${radius}`, {cache: 'no-store'}), out = await r.json()
+      const r = await fetch(`${base}/boxel-survey?radius=${radius}&scope=${scope}`, {cache: 'no-store'}), out = await r.json()
       if (mine !== gapTurn) return
       if (!r.ok) throw Error(out.error || 'The survey is unavailable')
       const cells = out.cells.filter(c => c.missing.length).sort((a, b) => b.missing.length - a.missing.length)
-      status.textContent = `${out.totalMissing.toLocaleString('en-US')} systems that exist and appear in no database, across ${cells.length} of the ${out.cells.length} cubes surveyed.${out.failed ? ` ${out.failed} cube${out.failed === 1 ? '' : 's'} could not be checked and are left out.` : ''}`
+      const sure = cells.filter(c => c.reach === 'certain').reduce((n, c) => n + c.missing.length, 0)
+      status.textContent = (sure ? `${sure} of them certainly within one jump. ` : '') + `${out.totalMissing.toLocaleString('en-US')} systems that exist and appear in no database, across ${cells.length} of the ${out.cells.length} cubes surveyed.${out.failed ? ` ${out.failed} cube${out.failed === 1 ? '' : 's'} could not be checked and are left out.` : ''}`
       el('gaps').replaceChildren(...cells.map(c => {
         const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), tags = make('div', 'tags'), names = make('div', 'names')
         rate.append(make('strong', '', `${c.missing.length} unseen`), make('span', '', `of ${c.highest + 1} or more systems`))
         body.append(make('b', '', c.aliases.map(a => `${a}…`).join('  or  ')))
-        tags.append(make('span', 'good', c.stars), make('span', '', `${c.size} ly cube`), make('span', '', `center ${c.distanceLy} ly away`))
-        if (c.jumps != null) tags.append(make('span', '', jumps(c.jumps)))
+        tags.append(make('span', 'good', c.stars), make('span', '', `${c.size} ly cube`), make('span', '', c.nearestLy ? `${c.nearestLy} to ${c.farthestLy} ly away` : `you are inside it, far corner ${c.farthestLy} ly`))
+        if (c.reach === 'certain') tags.append(make('span', 'good', 'Certainly within one jump'))
+        else if (c.reach === 'possible') tags.append(make('span', '', `${c.shareInRange}% of the cube is within one jump`))
+        else if (c.jumps != null) tags.append(make('span', '', `about ${jumps(c.jumps)}`))
+        if (c.unchecked) tags.append(make('span', 'low', `${c.unchecked} more candidates not yet checked`))
         if (!c.spanshComplete) tags.append(make('span', 'low', 'One database only partly checked'))
         for (const entry of c.names) for (const [i, name] of entry.names.entries()) {
           if (i) names.append(make('span', 'more', 'or'))
@@ -121,6 +125,53 @@
       el('gap-notice').textContent = out.notice
     } catch (e) { if (mine === gapTurn) { status.textContent = e.message; status.dataset.kind = 'bad' } }
   }
+
+  for (const b of document.querySelectorAll('[data-scope]')) b.addEventListener('click', () => { scope = b.dataset.scope; for (const x of document.querySelectorAll('[data-scope]')) x.setAttribute('aria-pressed', String(x === b)); gaps() })
+
+  // Rare stars: nearest of the chosen type, with how much of each system is still unscanned.
+  const STAR_TYPES = [['blackholes', 'Black holes'], ['neutron', 'Neutron stars'], ['whitedwarfs', 'White dwarfs'], ['wolfrayet', 'Wolf-Rayet'], ['carbon', 'Carbon stars'], ['ostars', 'O-type giants'], ['supergiants', 'Supergiants'], ['herbig', 'Herbig Ae/Be']]
+  let starTurn = 0, starData = null
+  function drawStars() {
+    if (!starData) return
+    const only = el('stars-open').checked, rows = starData.stars.filter(s => !only || s.state === 'partial' || s.state === 'unsurveyed')
+    el('star-status').textContent = `${starData.known >= 10000 ? 'More than 10,000' : starData.known.toLocaleString('en-US')} ${starData.label.toLowerCase()} on record galaxy-wide. The nearest ${starData.stars.length} systems: ${starData.counts.partial} with bodies still unscanned, ${starData.counts.unsurveyed} with no full body count, ${starData.counts.complete} fully scanned.`
+    el('stars').replaceChildren(...rows.map(s => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), head = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', `${s.distanceLy.toLocaleString('en-US')} ly`), make('span', '', jumps(s.jumps)))
+      head.append(make('b', '', s.system), copyButton(s.system)); body.append(head)
+      tags.append(make('span', '', s.subtype)); for (const a of s.also) tags.append(make('span', '', `also ${a}`))
+      tags.append(make('span', '', s.mainStar ? 'Arrival star' : s.arrivalLs == null ? 'Companion star' : `${s.arrivalLs.toLocaleString('en-US')} ls from arrival`))
+      tags.append(s.state === 'partial' ? make('span', 'good', `${s.unscanned} of ${s.bodyCount} bodies unscanned`) : s.state === 'unsurveyed' ? make('span', 'good', 'No full body count on record') : s.state === 'complete' ? make('span', 'low', `All ${s.bodyCount} bodies scanned`) : make('span', 'low', 'Survey state unknown'))
+      body.append(tags); li.append(rate, body); return li
+    }))
+  }
+  async function stars(type) {
+    const mine = ++starTurn; el('star-status').textContent = 'Searching…'; el('star-status').dataset.kind = ''; el('stars').replaceChildren()
+    try {
+      const r = await fetch(`${base}/star-search?type=${type}`, {cache: 'no-store'}), out = await r.json()
+      if (mine !== starTurn) return
+      if (!r.ok) throw Error(out.error || 'The search is unavailable')
+      starData = out; drawStars()
+    } catch (e) { if (mine === starTurn) { el('star-status').textContent = e.message; el('star-status').dataset.kind = 'bad' } }
+  }
+  for (const [type, label] of STAR_TYPES) {
+    const b = make('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', 'false')
+    b.addEventListener('click', () => { for (const x of el('star-types').children) x.setAttribute('aria-pressed', String(x === b)); stars(type) })
+    el('star-types').append(b)
+  }
+  el('stars-open').addEventListener('change', drawStars)
+
+  fetch(`${base}/locked-systems`, {cache: 'no-store'}).then(async r => { const out = await r.json(); if (!r.ok) throw Error(out.error || 'Unavailable'); return out }).then(out => {
+    const open = out.systems.filter(s => s.unexplained)
+    el('locked-status').textContent = `${out.total.toLocaleString('en-US')} permit-locked systems are on record. Of the ${out.systems.length} nearest you, ${open.length} have no population and no known permit.`
+    el('locked').replaceChildren(...out.systems.map(s => {
+      const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), head = make('div'), tags = make('div', 'tags')
+      rate.append(make('strong', '', `${s.distanceLy.toLocaleString('en-US')} ly`), make('span', '', jumps(s.jumps)))
+      head.append(make('b', '', s.name), copyButton(s.name)); body.append(head)
+      tags.append(s.unexplained ? make('span', 'good', 'No population, no known permit') : make('span', 'low', s.population ? `Inhabited, ${s.population.toLocaleString('en-US')} people` : 'Permit is known'))
+      body.append(tags); li.append(rate, body); return li
+    }))
+  }).catch(e => { el('locked-status').textContent = e.message; el('locked-status').dataset.kind = 'bad' })
 
   async function load() {
     const mine = ++turn; say('Looking for systems nobody has scanned. This takes about 20 seconds…')

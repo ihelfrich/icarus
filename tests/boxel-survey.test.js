@@ -81,3 +81,34 @@ test('EDSM is asked one cube at a time, a refusal is retried once, and answers a
   assert.ok(waits.some(ms => ms >= 10000), 'waits before retrying a refusal')
   await survey({system: 'Elsewhere', position: [0, 0, 0], radiusLy: 60}); assert.equal(edsmCalls, 2, 'the cube answer is reused')
 })
+
+test('reach says whether a cube is certainly, possibly or not within one jump', () => {
+  const {reach} = require('../src/service/boxel-survey')
+  assert.deepEqual(reach([5, 5, 5], [0, 0, 0], 10, 20), {nearestLy: 0, farthestLy: 9, reach: 'certain', shareInRange: 100})
+  const part = reach([0, 0, 0], [30, 0, 0], 40, 55); assert.equal(part.reach, 'possible'); assert.ok(part.shareInRange > 0 && part.shareInRange < 100)
+  assert.equal(reach([0, 0, 0], [100, 0, 0], 10, 55).reach, 'beyond'); assert.equal(reach([0, 0, 0], [100, 0, 0], 10, null).reach, null)
+})
+
+test('scope picks the cube sizes: small cubes for certain reach, massive cubes checked name by name', async () => {
+  const id = (mc, index, cube = 1n) => String((BigInt(index) << BigInt(44 - 3 * mc)) | cube << 20n | BigInt(mc))
+  const near = [{name: 'Tiny AA-A a1-3', id64: id(0, 3), x: 0, y: 0, z: 0}, {name: 'Mid AA-A c1-2', id64: id(2, 2), x: 0, y: 0, z: 0}, {name: 'Sun AA-A d1-2', id64: id(3, 2), x: 0, y: 0, z: 0}, {name: 'Huge AA-A g1-4', id64: id(6, 4), x: 0, y: 0, z: 0}]
+  const regions = [], lookups = []
+  const fetchImpl = async (url, init) => {
+    const u = String(url)
+    if (u.includes('edsm.net')) return {ok: true, json: async () => []}
+    if (u.includes('field_values/system_names')) { const q = new URL(u).searchParams.get('q'); lookups.push(q); return {ok: true, json: async () => ({min_max: q === 'Huge AA-A g1-1' ? [{name: 'Huge AA-A g1-1'}, {name: 'Huge AA-A g1-10'}] : [{name: q + '0'}]})} }
+    const body = JSON.parse(init.body); if (!body.reference_system) regions.push(body.filters.distance.max)
+    return {ok: true, text: async () => JSON.stringify({count: 0, results: body.reference_system ? near : []}).replace(/"id64":"(\d+)"/g, '"id64":$1')}
+  }
+  const survey = createSurvey({fetchImpl, sleep: async () => {}})
+  const small = await survey({system: 'Home', position: [0, 0, 0], radiusLy: 60, jumpRange: 1e6, scope: 'reach'})
+  assert.deepEqual(small.cells.map(c => c.mass), ['c', 'a']); assert.ok(small.cells.every(c => c.reach === 'certain'))
+  assert.deepEqual((await survey({system: 'Home', position: [0, 0, 0], radiusLy: 60, jumpRange: 1, scope: 'reach'})).cells, [], 'cubes mostly out of range are left out of the one-jump list')
+  assert.deepEqual((await survey({system: 'Home', position: [0, 0, 0], radiusLy: 60, scope: 'sunlike'})).cells.map(c => c.mass), ['d'])
+  regions.length = 0
+  const big = await survey({system: 'Home', position: [0, 0, 0], radiusLy: 60, scope: 'massive'})
+  assert.deepEqual(big.cells.map(c => c.mass), ['g']); assert.deepEqual(regions, [], 'a sector-sized cube is not swept')
+  assert.deepEqual(lookups, ['Huge AA-A g1-0', 'Huge AA-A g1-1', 'Huge AA-A g1-2', 'Huge AA-A g1-3'])
+  assert.deepEqual(big.cells[0].missing, [0, 2, 3], 'a name Spansh holds exactly is not missing; a longer name that starts the same does not count')
+  await assert.rejects(() => survey({system: 'Home', position: [0, 0, 0], scope: 'nonsense'}), e => e.status === 400)
+})
