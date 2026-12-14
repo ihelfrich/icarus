@@ -1,0 +1,130 @@
+'use strict'
+// The galaxy map inside the service: store, EDDN listener, coordinate backfill, pruning and the /cockpit/galaxy-* endpoints.
+const fs = require('fs'), path = require('path')
+const {openStore, resolveCacheDir} = require('./galaxy-store')
+const {createLiveFeed} = require('./galaxy-live')
+const {bestTrades} = require('./galaxy-trades')
+const {normalize} = require('./eddn-normalize')
+const {startEddnListener} = require('./eddn-listener')
+
+const AGE_OPTIONS = new Set([1, 3, 7, 30, 90])
+const clamp = (lo, hi, v) => Math.max(lo, Math.min(hi, v))
+const fail = (status, message) => Object.assign(new Error(message), {status})
+
+function createGalaxyService({dir = resolveCacheDir(), journeyReader, startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
+  const store = openStore({dir})
+  const live = createLiveFeed({})
+  const listener = startListener({store, live, normalize, paused: store.getMeta('feed.paused') === true, log})
+  const timers = []
+  const every = (ms, fn) => { const t = setInterval(() => { try { fn() } catch (e) { log('galaxy: ' + e.message) } }, ms); t.unref && t.unref(); timers.push(t) }
+
+  if (backfillLookup) {
+    const tried = new Map()
+    every(10000, async () => {
+      const t = Date.now()
+      const name = store.unresolvedSystemNames(50).find(n => !(tried.get(n.toLowerCase()) > t - 6 * 3600000))
+      if (!name) return
+      tried.set(name.toLowerCase(), t)
+      try {
+        const found = await backfillLookup(name)
+        if (found.known && found.coordinates) store.upsertSystem({name: found.name, position: [found.coordinates.x, found.coordinates.y, found.coordinates.z]})
+      } catch {}
+    })
+  }
+  every(3600000, () => { const r = store.prune(); log(`galaxy prune: ${JSON.stringify(r)}`) })
+
+  let statusCache = null
+  function status() {
+    const t = Date.now()
+    if (!statusCache || t - statusCache.at > 30000) statusCache = {at: t, store: store.status(), seed: {stations: store.getMeta('seed.stationsAt') || null, systems: store.getMeta('seed.systemsAt') || null}}
+    return {feed: listener.status(), store: statusCache.store, seed: statusCache.seed}
+  }
+
+  function center(q) {
+    const xyz = ['x', 'y', 'z'].map(k => q.get(k))
+    if (xyz.every(v => v !== null && v !== '')) {
+      const p = xyz.map(Number)
+      if (!p.every(Number.isFinite)) throw fail(400, 'Choose a valid map position')
+      return p
+    }
+    const position = journeyReader && journeyReader().position
+    if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) throw fail(409, 'No recorded ship position; choose a system to center on')
+    return position
+  }
+
+  function density(q) {
+    const metaFile = path.join(dir, 'density', 'meta.json')
+    if (!fs.existsSync(metaFile)) throw fail(404, 'Galaxy density not seeded yet; run scripts/galaxy-seed.js')
+    const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'))
+    if (!q.has('grid')) return meta
+    const grid = q.get('grid'), tile = q.get('tile') || ''
+    if (!/^\d{1,3},\d{1,3}$/.test(tile)) throw fail(400, 'Choose a valid density tile')
+    if (!/^[a-z]+$/.test(grid) || !meta.grids[grid]) throw fail(404, 'Unknown density grid')
+    const [tx, ty] = tile.split(',').map(Number)
+    const file = path.join(dir, 'density', `${grid}-${tx}-${ty}.png`)
+    if (!fs.existsSync(file)) throw fail(404, 'No such density tile')
+    const g = meta.grids[grid]
+    return {grid, tx, ty, bounds: g.bounds, width: g.width, height: g.height, tile: g.tile, flipZ: g.flipZ, png: 'data:image/png;base64,' + fs.readFileSync(file).toString('base64')}
+  }
+
+  function layers(q) {
+    const c = center(q), radius = clamp(10, 25000, Number(q.get('radius')) || 500)
+    const cellLy = Math.max(10, Math.ceil(2 * radius / 14))
+    return {center: c, radius, lanes: store.lanesNear({center: c, radiusLy: radius, limit: 2000}), heat: store.heatNear({center: c, radiusLy: radius, cellLy}).slice(0, 3000),
+      stations: store.stationsNear({center: c, radiusLy: radius, limit: 2000})}
+  }
+
+  function trades(q) {
+    const c = center(q), days = Number(q.get('days') || 7)
+    if (!AGE_OPTIONS.has(days)) throw fail(400, 'Choose a market age of 1, 3, 7, 30 or 90 days')
+    const result = bestTrades(store, {center: c, radiusLy: clamp(10, 500, Number(q.get('radius')) || 60), cargo: Number(q.get('cargo') ?? 100), pad: Number(q.get('pad') ?? 2),
+      maxAgeDays: days, fill: Number(q.get('fill') || 0), rank: q.get('rank') || 'gross', includeCarriers: q.get('carriers') === '1'})
+    return {...result, center: c, maxAgeDays: days, notice: 'Reported prices, not guaranteed profit. Confirm prices, stock, demand, pads and legality in Elite.'}
+  }
+
+  const routes = {
+    '/cockpit/galaxy-status': () => status(),
+    '/cockpit/galaxy-density': density,
+    '/cockpit/galaxy-live': q => live.since(Number(q.get('since')) || 0, 500),
+    '/cockpit/galaxy-layers': layers,
+    '/cockpit/galaxy-trades': trades,
+  }
+
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      let body = ''
+      req.on('data', c => { body += c; if (body.length > 1024) { reject(fail(413, 'Request too large')); req.destroy() } })
+      req.on('end', () => resolve(body))
+      req.on('error', reject)
+    })
+  }
+
+  async function handler(req, res, next) {
+    const pathname = req.url.split('?')[0]
+    if (pathname !== '/cockpit/galaxy-feed' && !routes[pathname]) return next()
+    res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
+    try {
+      if (pathname === '/cockpit/galaxy-feed') {
+        if (req.method !== 'POST') { res.statusCode = 405; return res.end(JSON.stringify({error: 'Use POST'})) }
+        let paused
+        try { paused = JSON.parse(await readBody(req)).paused } catch (e) { throw e.status ? e : fail(400, 'Send {"paused": true or false}') }
+        if (typeof paused !== 'boolean') throw fail(400, 'Send {"paused": true or false}')
+        store.setMeta('feed.paused', paused)
+        paused ? listener.pause() : listener.resume()
+        return res.end(JSON.stringify(status()))
+      }
+      if (req.method !== 'GET') { res.statusCode = 405; return res.end(JSON.stringify({error: 'Use GET'})) }
+      res.end(JSON.stringify(routes[pathname](new URL(req.url, 'http://127.0.0.1').searchParams)))
+    } catch (e) { res.statusCode = e.status || 503; res.end(JSON.stringify({error: e.message || 'Galaxy map unavailable'})) }
+  }
+
+  function stop() {
+    for (const t of timers) clearInterval(t)
+    listener.stop()
+    try { store.close() } catch {}
+  }
+
+  return {handler, stop, store, live}
+}
+
+module.exports = {createGalaxyService}
