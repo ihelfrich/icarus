@@ -1,0 +1,269 @@
+'use strict'
+// Local galaxy store: markets, stations, systems, traffic lanes and exploration heat in one SQLite file.
+const fs = require('fs'), os = require('os'), path = require('path')
+const {DatabaseSync} = require('node:sqlite')
+
+const DAY = 86400000, HOUR = 3600000
+const LANE_HALF_LIFE = 14 * DAY, LANE_MIN_WEIGHT = 0.05
+const MARKET_MAX_AGE = 90 * DAY, HEAT_MAX_AGE = 7 * DAY
+const CARRIER_MIN_ID = 3700000000
+const CELL = 10
+
+const LARGE_TYPES = new Set(['coriolis', 'orbis', 'ocellus', 'bernal', 'asteroidbase', 'megaship', 'fleetcarrier', 'craterport', 'crateroutpost',
+  'coriolis starport', 'orbis starport', 'ocellus starport', 'asteroid base', 'mega ship', 'fleet carrier', 'planetary port', 'planetary outpost'])
+
+function resolveCacheDir(env = process.env, home = os.homedir()) {
+  return env.GALAXY_CACHE_DIR || path.join(home, 'Library', 'Application Support', 'Elite Cockpit', 'cache', 'galaxy')
+}
+
+function padFor(pads, type) {
+  if (pads && typeof pads === 'object') {
+    if (pads.Large > 0) return 3
+    if (pads.Medium > 0) return 2
+    if (pads.Small > 0) return 1
+  }
+  const t = String(type || '').toLowerCase()
+  if (t === 'outpost') return 2
+  return LARGE_TYPES.has(t) ? 3 : null
+}
+
+const validPosition = p => Array.isArray(p) && p.length === 3 && p.every(v => typeof v === 'number' && Number.isFinite(v))
+const quant = v => Math.floor(v / CELL)
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+const box = (c, r) => [c[0] - r, c[0] + r, c[1] - r, c[1] + r, c[2] - r, c[2] + r]
+
+function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = {}) {
+  fs.mkdirSync(dir, {recursive: true})
+  const file = path.join(dir, 'galaxy.sqlite')
+  const db = new DatabaseSync(file)
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;
+    CREATE TABLE IF NOT EXISTS systems(address TEXT PRIMARY KEY, name TEXT, name_lc TEXT, x REAL, y REAL, z REAL);
+    CREATE INDEX IF NOT EXISTS systems_name ON systems(name_lc);
+    CREATE TABLE IF NOT EXISTS stations(market_id INTEGER PRIMARY KEY, system_address TEXT, system_name TEXT, name TEXT, type TEXT, pad INTEGER, arrival_ls REAL, economy TEXT, second_economy TEXT);
+    CREATE TABLE IF NOT EXISTS markets(market_id INTEGER PRIMARY KEY, system_name TEXT, system_lc TEXT, station_name TEXT, station_type TEXT, updated_at INTEGER, x REAL, y REAL, z REAL);
+    CREATE INDEX IF NOT EXISTS markets_system ON markets(system_lc);
+    CREATE INDEX IF NOT EXISTS markets_time ON markets(updated_at);
+    CREATE TABLE IF NOT EXISTS rows(market_id INTEGER, commodity TEXT, buy INTEGER, sell INTEGER, stock INTEGER, demand INTEGER, PRIMARY KEY(market_id, commodity));
+    CREATE INDEX IF NOT EXISTS rows_commodity ON rows(commodity);
+    CREATE TABLE IF NOT EXISTS lanes(key TEXT PRIMARY KEY, fx REAL, fy REAL, fz REAL, tx REAL, ty REAL, tz REAL, weight REAL, at INTEGER, neutron INTEGER);
+    CREATE TABLE IF NOT EXISTS heat(cell TEXT, hour INTEGER, kind TEXT, count INTEGER, x REAL, y REAL, z REAL, PRIMARY KEY(cell, hour, kind));
+    CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);`)
+
+  const q = {}
+  const prep = (name, sql) => (q[name] ||= db.prepare(sql))
+  let depth = 0
+  function transaction(fn) {
+    if (depth) return fn()
+    depth++
+    db.exec('BEGIN')
+    try { const out = fn(); db.exec('COMMIT'); return out } catch (e) { db.exec('ROLLBACK'); throw e } finally { depth-- }
+  }
+
+  function coordinatesFor(systemAddress, systemName) {
+    if (systemAddress != null) {
+      const r = prep('sysByAddr', 'SELECT x, y, z FROM systems WHERE address = ?').get(String(systemAddress))
+      if (r) return r
+    }
+    if (systemName) return prep('sysByName', 'SELECT x, y, z FROM systems WHERE name_lc = ? LIMIT 1').get(String(systemName).toLowerCase()) || null
+    return null
+  }
+
+  function upsertSystem({systemAddress, name, position}) {
+    if (!validPosition(position) || (systemAddress == null && !name)) return
+    const key = systemAddress != null ? String(systemAddress) : 'name:' + String(name).toLowerCase()
+    const lc = name ? String(name).toLowerCase() : null
+    transaction(() => {
+      prep('sysUpsert', `INSERT INTO systems(address, name, name_lc, x, y, z) VALUES(?, ?, ?, ?, ?, ?)
+        ON CONFLICT(address) DO UPDATE SET name = COALESCE(excluded.name, name), name_lc = COALESCE(excluded.name_lc, name_lc), x = excluded.x, y = excluded.y, z = excluded.z`)
+        .run(key, name || null, lc, ...position)
+      if (lc) prep('mktResolveName', 'UPDATE markets SET x = ?, y = ?, z = ? WHERE system_lc = ? AND x IS NULL').run(...position, lc)
+      if (systemAddress != null) prep('mktResolveAddr', `UPDATE markets SET x = ?, y = ?, z = ? WHERE x IS NULL AND market_id IN (SELECT market_id FROM stations WHERE system_address = ?)`).run(...position, key)
+    })
+  }
+
+  function upsertStation({marketId, systemAddress = null, systemName = null, stationName = null, stationType = null, pads = null, arrivalLs = null, economy = null, secondEconomy = null}) {
+    if (!Number.isFinite(marketId)) return
+    const address = systemAddress != null ? String(systemAddress) : null
+    transaction(() => {
+      prep('stUpsert', `INSERT INTO stations(market_id, system_address, system_name, name, type, pad, arrival_ls, economy, second_economy) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(market_id) DO UPDATE SET system_address = COALESCE(excluded.system_address, system_address), system_name = COALESCE(excluded.system_name, system_name),
+        name = COALESCE(excluded.name, name), type = COALESCE(excluded.type, type), pad = COALESCE(excluded.pad, pad), arrival_ls = COALESCE(excluded.arrival_ls, arrival_ls),
+        economy = COALESCE(excluded.economy, economy), second_economy = COALESCE(excluded.second_economy, second_economy)`)
+        .run(marketId, address, systemName, stationName, stationType, padFor(pads, stationType), Number.isFinite(arrivalLs) ? arrivalLs : null, economy, secondEconomy)
+      const c = coordinatesFor(address, systemName)
+      if (c) prep('mktResolveOne', 'UPDATE markets SET x = ?, y = ?, z = ? WHERE market_id = ? AND x IS NULL').run(c.x, c.y, c.z, marketId)
+    })
+  }
+
+  function upsertMarket({marketId, systemName, stationName, stationType, updatedAt, rows}) {
+    const t = Date.parse(updatedAt || '')
+    if (!Number.isFinite(marketId) || !Number.isFinite(t) || !Array.isArray(rows)) return false
+    return transaction(() => {
+      const existing = prep('mktTime', 'SELECT updated_at FROM markets WHERE market_id = ?').get(marketId)
+      if (existing && existing.updated_at >= t) return false
+      const st = prep('stAddr', 'SELECT system_address FROM stations WHERE market_id = ?').get(marketId)
+      const c = coordinatesFor(st && st.system_address, systemName)
+      prep('mktUpsert', `INSERT INTO markets(market_id, system_name, system_lc, station_name, station_type, updated_at, x, y, z) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(market_id) DO UPDATE SET system_name = excluded.system_name, system_lc = excluded.system_lc, station_name = excluded.station_name,
+        station_type = COALESCE(excluded.station_type, station_type), updated_at = excluded.updated_at, x = COALESCE(excluded.x, x), y = COALESCE(excluded.y, y), z = COALESCE(excluded.z, z)`)
+        .run(marketId, systemName || null, systemName ? String(systemName).toLowerCase() : null, stationName || null, stationType || null, t, c ? c.x : null, c ? c.y : null, c ? c.z : null)
+      prep('rowsDelete', 'DELETE FROM rows WHERE market_id = ?').run(marketId)
+      const ins = prep('rowInsert', 'INSERT OR REPLACE INTO rows(market_id, commodity, buy, sell, stock, demand) VALUES(?, ?, ?, ?, ?, ?)')
+      for (const r of rows) {
+        if (!r || typeof r.commodity !== 'string') continue
+        ins.run(marketId, r.commodity.toLowerCase(), r.buyPrice | 0, r.sellPrice | 0, r.stock | 0, r.demand | 0)
+      }
+      return true
+    })
+  }
+
+  function* withinSphere(iter, center, radiusLy) {
+    for (const r of iter) {
+      const p = [r.x, r.y, r.z], d = dist(p, center)
+      if (d <= radiusLy) yield [r, p, d]
+    }
+  }
+
+  function offersFor({commodity, side, center, radiusLy, maxAgeDays, includeCarriers = false}) {
+    if (!validPosition(center)) return []
+    const imports = side === 'imports'
+    const sql = `SELECT m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z, r.buy, r.sell, r.stock, r.demand, s.pad, s.arrival_ls, s.name AS st_name
+      FROM rows r JOIN markets m ON m.market_id = r.market_id LEFT JOIN stations s ON s.market_id = m.market_id
+      WHERE r.commodity = ? AND m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? AND (? OR m.market_id < ${CARRIER_MIN_ID})
+      AND ${imports ? 'r.sell > 0 AND r.demand > 0' : 'r.buy > 0 AND r.stock > 0'} ORDER BY ${imports ? 'r.sell DESC' : 'r.buy ASC'}`
+    const it = prep('offers:' + side, sql).iterate(String(commodity).toLowerCase(), now() - maxAgeDays * DAY, ...box(center, radiusLy), includeCarriers ? 1 : 0)
+    const out = []
+    for (const [r, p, d] of withinSphere(it, center, radiusLy)) {
+      out.push({system: r.system_name, station: r.station_name || r.st_name, type: r.station_type, coordinates: p, distanceLy: Math.round(d * 100) / 100,
+        arrivalLs: r.arrival_ls ?? null, pad: r.pad ?? padFor(null, r.station_type), price: imports ? r.sell : r.buy, volume: imports ? r.demand : r.stock,
+        updatedAt: new Date(r.updated_at).toISOString(), marketId: r.market_id})
+      if (out.length >= 100) break
+    }
+    return out
+  }
+
+  function commoditiesNear({center, radiusLy, maxAgeDays}) {
+    if (!validPosition(center)) return []
+    return prep('commodities', `SELECT DISTINCT r.commodity FROM rows r JOIN markets m ON m.market_id = r.market_id
+      WHERE m.updated_at >= ? AND m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? ORDER BY r.commodity`)
+      .all(now() - maxAgeDays * DAY, ...box(center, radiusLy)).map(r => r.commodity)
+  }
+
+  function stationsNear({center, radiusLy, limit = 2000}) {
+    if (!validPosition(center)) return []
+    const it = prep('stationsNear', `SELECT m.market_id, m.system_name, m.station_name, m.station_type, m.updated_at, m.x, m.y, m.z, s.pad, s.economy
+      FROM markets m LEFT JOIN stations s ON s.market_id = m.market_id WHERE m.x BETWEEN ? AND ? AND m.y BETWEEN ? AND ? AND m.z BETWEEN ? AND ? ORDER BY m.updated_at DESC`)
+      .iterate(...box(center, radiusLy))
+    const out = []
+    for (const [r, p] of withinSphere(it, center, radiusLy)) {
+      out.push({name: r.station_name, system: r.system_name, position: p, pad: r.pad ?? padFor(null, r.station_type), type: r.station_type, economy: r.economy || null,
+        updatedAt: new Date(r.updated_at).toISOString(), carrier: r.market_id >= CARRIER_MIN_ID})
+      if (out.length >= limit) break
+    }
+    return out
+  }
+
+  const decay = (weight, from, to) => weight * Math.pow(0.5, (to - from) / LANE_HALF_LIFE)
+
+  function addLane({from, to, neutron = false, at = now()}) {
+    if (!validPosition(from) || !validPosition(to)) return
+    const key = from.map(quant).join(',') + '>' + to.map(quant).join(',')
+    const old = prep('laneGet', 'SELECT weight, at, neutron FROM lanes WHERE key = ?').get(key)
+    if (!old) return void prep('laneInsert', 'INSERT INTO lanes(key, fx, fy, fz, tx, ty, tz, weight, at, neutron) VALUES(?, ?, ?, ?, ?, ?, ?, 1, ?, ?)').run(key, ...from, ...to, at, neutron ? 1 : 0)
+    const latest = Math.max(old.at, at)
+    const weight = decay(old.weight, old.at, latest) + decay(1, at, latest)
+    prep('laneUpdate', 'UPDATE lanes SET weight = ?, at = ?, neutron = ? WHERE key = ?').run(weight, latest, old.neutron || neutron ? 1 : 0, key)
+  }
+
+  function lanesNear({center, radiusLy, limit = 2000}) {
+    if (!validPosition(center)) return []
+    const b = box(center, radiusLy), t = now(), out = []
+    for (const r of prep('lanesNear', `SELECT * FROM lanes WHERE (fx BETWEEN ? AND ? AND fy BETWEEN ? AND ? AND fz BETWEEN ? AND ?) OR (tx BETWEEN ? AND ? AND ty BETWEEN ? AND ? AND tz BETWEEN ? AND ?)`).iterate(...b, ...b)) {
+      const weight = decay(r.weight, r.at, t)
+      if (weight < LANE_MIN_WEIGHT) continue
+      out.push({from: [r.fx, r.fy, r.fz], to: [r.tx, r.ty, r.tz], weight, neutron: !!r.neutron})
+    }
+    return out.sort((a, b) => b.weight - a.weight).slice(0, limit)
+  }
+
+  function addHeat({position, kind, at = now()}) {
+    if (!validPosition(position)) return
+    const q3 = position.map(quant)
+    prep('heatUpsert', `INSERT INTO heat(cell, hour, kind, count, x, y, z) VALUES(?, ?, ?, 1, ?, ?, ?) ON CONFLICT(cell, hour, kind) DO UPDATE SET count = count + 1`)
+      .run(q3.join(','), Math.floor(at / HOUR), String(kind), ...q3.map(v => (v + 0.5) * CELL))
+  }
+
+  function heatNear({center, radiusLy, cellLy = CELL}) {
+    if (!validPosition(center)) return []
+    const size = Math.max(CELL, cellLy), cells = new Map()
+    const it = prep('heatNear', 'SELECT x, y, z, kind, count FROM heat WHERE hour >= ? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND z BETWEEN ? AND ?')
+      .iterate(Math.floor((now() - HEAT_MAX_AGE) / HOUR), ...box(center, radiusLy))
+    for (const [r, p] of withinSphere(it, center, radiusLy)) {
+      const k = p.map(v => Math.floor(v / size)).join(',')
+      let c = cells.get(k)
+      if (!c) cells.set(k, c = {position: p.map(v => (Math.floor(v / size) + 0.5) * size), count: 0, kinds: {}})
+      c.count += r.count
+      c.kinds[r.kind] = (c.kinds[r.kind] || 0) + r.count
+    }
+    return [...cells.values()]
+  }
+
+  function unresolvedSystemNames(limit = 10) {
+    return prep('unresolved', 'SELECT DISTINCT system_name FROM markets WHERE x IS NULL AND system_name IS NOT NULL LIMIT ?').all(limit).map(r => r.system_name)
+  }
+
+  function getMeta(key) {
+    const r = prep('metaGet', 'SELECT value FROM meta WHERE key = ?').get(key)
+    return r ? JSON.parse(r.value) : undefined
+  }
+  function setMeta(key, value) { prep('metaSet', 'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value)) }
+
+  function fileBytes() {
+    let total = 0
+    for (const f of [file, file + '-wal', file + '-shm']) { try { total += fs.statSync(f).size } catch {} }
+    return total
+  }
+  // Pages in use: deleted rows leave free pages that SQLite reuses, so this, not the file size, is what grows.
+  const usedBytes = () => {
+    const p = db.prepare('SELECT (SELECT page_count FROM pragma_page_count()) - (SELECT freelist_count FROM pragma_freelist_count()) AS used, (SELECT page_size FROM pragma_page_size()) AS size').get()
+    return p.used * p.size
+  }
+
+  function deleteMarketsBefore(cutoff) {
+    prep('rowsOld', 'DELETE FROM rows WHERE market_id IN (SELECT market_id FROM markets WHERE updated_at < ?)').run(cutoff)
+    return Number(prep('mktOld', 'DELETE FROM markets WHERE updated_at < ?').run(cutoff).changes)
+  }
+
+  function prune() {
+    const t = now()
+    const result = transaction(() => {
+      const deletedMarkets = deleteMarketsBefore(t - MARKET_MAX_AGE)
+      const deletedHeat = Number(prep('heatOld', 'DELETE FROM heat WHERE hour < ?').run(Math.floor((t - HEAT_MAX_AGE) / HOUR)).changes)
+      let deletedLanes = 0
+      const del = prep('laneDelete', 'DELETE FROM lanes WHERE key = ?')
+      for (const r of prep('laneAll', 'SELECT key, weight, at FROM lanes').all()) if (decay(r.weight, r.at, t) < LANE_MIN_WEIGHT) { del.run(r.key); deletedLanes++ }
+      return {deletedMarkets, deletedLanes, deletedHeat}
+    })
+    while (usedBytes() > budgetBytes) {
+      const oldest = prep('mktOldest', 'SELECT updated_at FROM markets ORDER BY updated_at LIMIT 1 OFFSET 999').get()
+        || prep('mktNewest', 'SELECT MAX(updated_at) + 1 AS updated_at FROM markets').get()
+      if (!oldest || oldest.updated_at == null) break
+      result.deletedMarkets += transaction(() => deleteMarketsBefore(oldest.updated_at + 1))
+    }
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    return {...result, bytes: fileBytes()}
+  }
+
+  function status() {
+    const count = t => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n
+    const span = db.prepare('SELECT MIN(updated_at) AS lo, MAX(updated_at) AS hi FROM markets').get()
+    const iso = v => v == null ? null : new Date(v).toISOString()
+    return {markets: count('markets'), rows: count('rows'), systems: count('systems'), stations: count('stations'), lanes: count('lanes'),
+      bytes: fileBytes(), newestMarketAt: iso(span.hi), oldestMarketAt: iso(span.lo)}
+  }
+
+  return {upsertSystem, upsertStation, upsertMarket, offersFor, commoditiesNear, stationsNear, addLane, lanesNear, addHeat, heatNear,
+    unresolvedSystemNames, getMeta, setMeta, status, prune, transaction, close: () => db.close(), dir, file}
+}
+
+module.exports = {openStore, resolveCacheDir, padFor}
