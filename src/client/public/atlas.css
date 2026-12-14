@@ -71,3 +71,17 @@ footer{display:flex;justify-content:space-between;gap:9px;flex-wrap:wrap;padding
 /* Nearby geometry is informative, but these links are never in-game routes. */
 .geometry-key{position:absolute;z-index:2;left:15px;top:53px;display:flex;align-items:center;gap:9px;max-width:calc(100% - 30px);padding:8px 11px;border:1px solid #6594aa96;background:#0a2332e8;box-shadow:0 8px 24px #020a1399;color:#cbe9f0;font:700 10px ui-monospace,monospace;letter-spacing:.08em;pointer-events:none;white-space:nowrap}.geometry-key[hidden]{display:none}.geometry-key i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#8bbce8;box-shadow:0 0 12px #8bbce8}.geometry-key span{color:#9fbdca;font-weight:400;letter-spacing:0;text-transform:none}.field.readout-left .geometry-key{left:auto;right:15px}@media(max-width:600px){.geometry-key{display:none!important}}
 body.map-focus .mast,body.map-focus .telemetry,body.map-focus .route-insight,body.map-focus .systems,body.map-focus footer{display:none}body.map-focus main{max-width:none;padding:0}body.map-focus .workspace{display:block}body.map-focus .plot{border:0}body.map-focus .field{height:calc(100dvh - 64px)}@media(max-width:600px){body.map-focus .field{height:calc(100dvh - 112px)}}
+#live{position:absolute;inset:0;pointer-events:none;cursor:default}
+.legend-break{flex-basis:100%;height:0}
+.key.density{background:radial-gradient(circle,#f6fcff 0,#6eeee9 45%,#26569600 75%)}
+.key.live{background:transparent;border:1.5px solid #6eeee9;border-radius:50%}
+.key.lanes{height:3px;border-radius:2px;background:linear-gradient(90deg,#6eeee9,#c6abff)}
+.key.heat{background:radial-gradient(circle,#ffbe76 0,#ffbe7600 70%)}
+.key.stations{background:#8af0b3;border-radius:1px;width:7px;height:7px}
+.key.trades{height:3px;border-radius:2px;background:linear-gradient(90deg,#ffa9a1,#8af0b3)}
+.gfeed{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px;font-size:12px;color:#bad2de}
+.gfeed i{width:8px;height:8px;border-radius:50%;background:#7d8d99;flex:none}.gfeed i.live{background:#8af0b3;box-shadow:0 0 8px #8af0b3}.gfeed i.paused{background:#ffbe76}
+.gfeed span{flex:1 1 180px}
+.gfeed button{min-height:32px;padding:0 10px;font-size:12px}
+.gtrade-carriers{display:flex;align-items:center;gap:6px;grid-column:1/-1}
+.gtrade-commodity{display:block;font:700 10px/1.4 ui-monospace,SFMono-Regular,monospace;letter-spacing:.14em;color:var(--turq);margin-bottom:3px}

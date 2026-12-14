@@ -27,7 +27,12 @@ const routes = new Map([
   ['/api/edsm-route', '/cockpit/edsm-route'],
   ['/api/nearest-port', '/cockpit/nearest-port'],
   ['/api/trade-scout', '/cockpit/trade-scout'],
-  ['/api/trade-corridors', '/cockpit/trade-corridors']
+  ['/api/trade-corridors', '/cockpit/trade-corridors'],
+  ['/api/galaxy-status', '/cockpit/galaxy-status'],
+  ['/api/galaxy-density', '/cockpit/galaxy-density'],
+  ['/api/galaxy-live', '/cockpit/galaxy-live'],
+  ['/api/galaxy-layers', '/cockpit/galaxy-layers'],
+  ['/api/galaxy-trades', '/cockpit/galaxy-trades']
 ])
 const files = new Map([
   ['/', ['touch.html', 'text/html; charset=utf-8']],
@@ -37,6 +42,7 @@ const files = new Map([
   ['/atlas.html', ['atlas.html', 'text/html; charset=utf-8']],
   ['/atlas.css', ['atlas.css', 'text/css; charset=utf-8']],
   ['/atlas.js', ['atlas.js', 'application/javascript; charset=utf-8']],
+  ['/atlas-galaxy.js', ['atlas-galaxy.js', 'application/javascript; charset=utf-8']],
   ['/system-atlas.html', ['system-atlas.html', 'text/html; charset=utf-8']],
   ['/system-atlas.css', ['system-atlas.css', 'text/css; charset=utf-8']],
   ['/system-atlas.js', ['system-atlas.js', 'application/javascript; charset=utf-8']],
@@ -77,12 +83,14 @@ function headers(res) {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 }
+const galaxyParams = {'/api/galaxy-status': [], '/api/galaxy-density': ['grid', 'tile'], '/api/galaxy-live': ['since'], '/api/galaxy-layers': ['x', 'y', 'z', 'radius'], '/api/galaxy-trades': ['x', 'y', 'z', 'radius', 'cargo', 'pad', 'days', 'fill', 'rank', 'carriers']}
+function galaxyQuery(pathname, params) { const pairs = galaxyParams[pathname].filter(k => params.has(k)).map(k => [k, params.get(k) || '']); return pairs.length ? '?' + new URLSearchParams(pairs).toString() : '' }
 function deny(res, status) { res.writeHead(status); res.end(status === 401 ? 'Pair this iPad from Elite Cockpit.' : 'Unavailable') }
 async function serve(req, res, token) {
   headers(res)
   if (req.method !== 'GET' || !req.url) return deny(res, 405)
   const pathname = new URL(req.url, `http://${host}:${port}`).pathname
-  if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' || pathname === '/atlas.html' || pathname === '/api/edsm' || pathname === '/api/neighborhood' ? 500 : 200)) return deny(res, 405)
+  if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' || pathname in galaxyParams || pathname === '/atlas.html' || pathname === '/api/edsm' || pathname === '/api/neighborhood' ? 500 : 200)) return deny(res, 405)
   const expectedHost = `${host}:${port}`
   if (req.headers.host !== expectedHost) return deny(res, 403)
   const origin = req.headers.origin
@@ -106,8 +114,8 @@ async function serve(req, res, token) {
   if (routes.has(pathname)) {
     try {
       const params = new URL(req.url, `http://${expectedHost}`).searchParams
-      const query = ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/neighborhood' ? `?${new URLSearchParams([['radius',params.get('radius') || '20'],...(params.has('name') ? [['name',params.get('name') || '']] : [])]).toString()}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : pathname === '/api/edsm-route' ? `?${new URLSearchParams(params).toString()}` : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' ? `?${new URLSearchParams([...['system','commodity','side','radius','days','volume','cargo','pad',...(pathname === '/api/trade-corridors' ? ['rank','fill'] : [])].map(k=>[k,params.get(k)||(k === 'rank' ? 'gross' : k === 'fill' ? '0' : '')])]).toString()}` : ''
-      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(pathname === '/api/neighborhood' ? 20000 : ['/api/edsm','/api/edsm-bodies','/api/nearest-port','/api/edsm-route','/api/trade-scout','/api/trade-corridors'].includes(pathname) ? 13000 : 3000), headers:{Accept:'application/json'}})
+      const query = pathname in galaxyParams ? galaxyQuery(pathname, params) : ['/api/edsm','/api/edsm-bodies'].includes(pathname) ? `?name=${encodeURIComponent(params.get('name') || '')}` : pathname === '/api/neighborhood' ? `?${new URLSearchParams([['radius',params.get('radius') || '20'],...(params.has('name') ? [['name',params.get('name') || '']] : [])]).toString()}` : pathname === '/api/nearest-port' ? `?service=${encodeURIComponent(params.get('service') || 'refuel')}&pad=${encodeURIComponent(params.get('pad') || '2')}` : pathname === '/api/edsm-route' ? `?${new URLSearchParams(params).toString()}` : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' ? `?${new URLSearchParams([...['system','commodity','side','radius','days','volume','cargo','pad',...(pathname === '/api/trade-corridors' ? ['rank','fill'] : [])].map(k=>[k,params.get(k)||(k === 'rank' ? 'gross' : k === 'fill' ? '0' : '')])]).toString()}` : ''
+      const response = await fetch(`http://127.0.0.1:3300${routes.get(pathname)}${query}`, {signal:AbortSignal.timeout(pathname === '/api/neighborhood' ? 20000 : ['/api/edsm','/api/edsm-bodies','/api/nearest-port','/api/edsm-route','/api/trade-scout','/api/trade-corridors','/api/galaxy-layers','/api/galaxy-trades'].includes(pathname) ? 13000 : 3000), headers:{Accept:'application/json'}})
       if (!response.ok) throw Error('upstream')
       const length = Number(response.headers.get('content-length'))
       if (length > 2_000_000) throw Error('large')

@@ -250,7 +250,12 @@ if (DEVELOPMENT) {
     res.writeHead(302, {Location: '/system-atlas.html', 'Cache-Control': 'no-store'})
     res.end()
   }
-  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
+  let galaxy = null
+  try { galaxy = require('./galaxy-service').createGalaxyService({journeyReader, log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
+  const galaxyHandler = galaxy ? galaxy.handler : (req, res, next) => next()
+  const shutdown = () => { try { if (galaxy) galaxy.stop() } finally { process.exit(0) } }
+  process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown)
+  const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(galaxyHandler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)
 }
 

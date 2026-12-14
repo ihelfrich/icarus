@@ -1,0 +1,31 @@
+{
+ "$schemaRef": "https://eddn.edcd.io/schemas/scanorganic/1",
+ "header": {
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "softwareName": "EDO Materials Helper",
+  "softwareVersion": "3.16.5",
+  "gatewayTimestamp": "2026-12-14T01:18:58.634396Z"
+ },
+ "message": {
+  "timestamp": "2026-12-14T01:18:58Z",
+  "event": "ScanOrganic",
+  "horizons": true,
+  "odyssey": true,
+  "StarSystem": "Col 285 Sector GK-K b23-8",
+  "StarPos": [
+   -180,
+   -16.40625,
+   148.9375
+  ],
+  "ScanType": "Sample",
+  "Genus": "$Codex_Ent_Bacterial_Genus_Name;",
+  "Species": "$Codex_Ent_Bacterial_07_Name;",
+  "Variant": "$Codex_Ent_Bacterial_07_Tungsten_Name;",
+  "SystemAddress": 18260724557281,
+  "BodyID": 9,
+  "BodyName": "Col 285 Sector GK-K b23-8 C 1",
+  "Latitude": -15.090847,
+  "Longitude": -64.827675
+ }
+}

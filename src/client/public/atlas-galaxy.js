@@ -1,0 +1,367 @@
+// Galaxy layer for the Stellar Atlas: charted-space density, traffic and neutron lanes, exploration heat,
+// stations, best trades across all commodities, live EDDN tracers and "center on any system".
+// atlas.js owns the camera and calls drawBackground / drawLayers / afterDraw from its draw().
+window.AtlasGalaxy = function (api) {
+'use strict';
+const {el, set, put, format, reportAge} = api;
+const n = v => typeof v === 'number' && Number.isFinite(v);
+const pos = p => Array.isArray(p) && p.length === 3 && p.every(n) ? p : null;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const LANDMARKS = [
+  {name: 'Sol', p: [0, 0, 0]},
+  {name: 'Colonia', p: [-9530.5, -910.28125, 19808.125]},
+  {name: 'Sagittarius A*', p: [25.21875, -20.90625, 25899.96875]},
+  {name: 'Beagle Point', p: [-1111.5625, -134.21875, 65269.75]},
+];
+const GALACTIC_CENTER = LANDMARKS[2].p;
+const TRACE = {jump: '#6eeee9', dock: '#8af0b3', scan: '#ffbe76', organic: '#acd992', codex: '#c6abff'};
+const ECONOMY = {Agriculture: '#acd992', Extraction: '#ffbe76', Refinery: '#f3a26b', Industrial: '#88b6e4', 'High Tech': '#6eeee9', HighTech: '#6eeee9', Military: '#ffa9a1', Tourism: '#ffdf8d', Service: '#c6abff', Colony: '#d7c8a8', Terraforming: '#9fe3b9'};
+const layer = id => !el(id) || el(id).checked;
+
+let meta = null, metaTried = 0;
+const tiles = {galaxy: new Map(), bubble: new Map()}, loading = new Set();
+let layers = null, layersKey = '', layersBusy = false, layersTimer = 0;
+let trades = [], selectedTrade = null, tradesBusy = false;
+let galaxyCenter = null, galaxyCenterName = '';
+let status = null;
+
+// ---------- bands and geometry ----------
+function viewCenter3() {
+  const v = api.view(), plane = api.plane();
+  if (plane === 'xz') return [v.cx, galaxyCenter ? galaxyCenter[1] : 0, v.cy];
+  if (plane !== '3d') return galaxyCenter || v.center3;
+  const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+  const x = v.cx, y = v.cy, dy = y * cp, z1 = -y * sp;
+  return [v.center3[0] + x * cy + z1 * sy, v.center3[1] + dy, v.center3[2] - x * sy + z1 * cy];
+}
+function viewRadiusLy() { const [w, h] = api.size(); return Math.max(10, Math.min(25000, Math.max(w, h) / 2 / api.view().s)); }
+
+// ---------- density ----------
+async function loadMeta() {
+  if (meta || Date.now() - metaTried < 60000) return;
+  metaTried = Date.now();
+  try {
+    const r = await fetch(api.remotePath('galaxy-density'), {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    if (r.ok) { meta = await r.json(); api.drawSoon(); }
+  } catch {}
+}
+function colorize(img) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const v = p[i] / 255;
+    if (!v) { p[i + 3] = 0; continue; }
+    const t = Math.pow(v, 1.35);
+    const lo = [30, 70, 130], mid = [90, 205, 210], hi = [205, 240, 250];
+    const [a, b, k] = t < .6 ? [lo, mid, t / .6] : [mid, hi, (t - .6) / .4];
+    p[i] = a[0] + (b[0] - a[0]) * k; p[i + 1] = a[1] + (b[1] - a[1]) * k; p[i + 2] = a[2] + (b[2] - a[2]) * k;
+    p[i + 3] = Math.min(220, 30 + 190 * Math.pow(v, .8));
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+function loadTile(grid, tx, ty) {
+  const key = `${grid}:${tx},${ty}`;
+  if (tiles[grid].has(key) || loading.has(key) || loading.size > 6) return;
+  loading.add(key);
+  fetch(`${api.remotePath('galaxy-density')}?grid=${grid}&tile=${tx},${ty}`, {cache: 'force-cache', signal: AbortSignal.timeout(8000)})
+    .then(r => r.ok ? r.json() : Promise.reject(Error('tile')))
+    .then(t => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = t.png; }))
+    .then(img => { tiles[grid].set(key, {tx, ty, canvas: colorize(img)}); api.drawSoon(); })
+    .catch(() => {})
+    .finally(() => { loading.delete(key); });
+}
+function drawGrid(ctx, d, grid, alpha) {
+  const g = meta.grids[grid]; if (!g || alpha <= .01) return;
+  const {minX, maxX, minZ, maxZ} = g.bounds, ux = (maxX - minX) / g.width, uz = (maxZ - minZ) / g.height;
+  const [w, h] = api.size(), cols = Math.ceil(g.width / g.tile), rows = Math.ceil(g.height / g.tile);
+  const world = (px, py) => [minX + px * ux, 0, maxZ - py * uz];
+  ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
+    const x0 = tx * g.tile, y0 = ty * g.tile, tw = Math.min(g.tile, g.width - x0), th = Math.min(g.tile, g.height - y0);
+    const P0 = api.screen(world(x0, y0)), P1 = api.screen(world(x0 + tw, y0)), P2 = api.screen(world(x0, y0 + th)), P3 = api.screen(world(x0 + tw, y0 + th));
+    const xs = [P0[0], P1[0], P2[0], P3[0]], ys = [P0[1], P1[1], P2[1], P3[1]];
+    if (Math.max(...xs) < 0 || Math.min(...xs) > w || Math.max(...ys) < 0 || Math.min(...ys) > h) continue;
+    const t = tiles[grid].get(`${grid}:${tx},${ty}`);
+    if (!t) { loadTile(grid, tx, ty); continue; }
+    const a = (P1[0] - P0[0]) / tw, b = (P1[1] - P0[1]) / tw, c = (P2[0] - P0[0]) / th, e = (P2[1] - P0[1]) / th;
+    ctx.setTransform(d * a, d * b, d * c, d * e, d * P0[0], d * P0[1]);
+    ctx.drawImage(t.canvas, 0, 0);
+  }
+  ctx.restore();
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+
+// ---------- layers (lanes, heat, stations) ----------
+function wantLayers() { return api.bands().local < .9 && (layer('layerLanes') || layer('layerHeat') || layer('layerStations')); }
+function scheduleLayers() {
+  clearTimeout(layersTimer);
+  if (!wantLayers()) return;
+  layersTimer = setTimeout(fetchLayers, 1000);
+}
+async function fetchLayers() {
+  if (layersBusy || !wantLayers()) return;
+  const c = galaxyCenter && api.bands().galaxy < .5 ? galaxyCenter : viewCenter3(), radius = Math.round(viewRadiusLy());
+  const key = [...c.map(v => Math.round(v / Math.max(10, radius / 4))), Math.round(Math.log(radius) / Math.log(1.5))].join(',');
+  if (key === layersKey && layers && Date.now() - layers.at < 60000) return;
+  layersBusy = true;
+  try {
+    const q = new URLSearchParams({x: c[0].toFixed(2), y: c[1].toFixed(2), z: c[2].toFixed(2), radius: String(radius)});
+    const r = await fetch(`${api.remotePath('galaxy-layers')}?${q}`, {cache: 'no-store', signal: AbortSignal.timeout(12000)});
+    const body = await r.json(); if (!r.ok) throw Error(body.error || 'Layers unavailable');
+    layers = {...body, at: Date.now()}; layersKey = key; api.drawSoon();
+  } catch {} finally { layersBusy = false; }
+}
+setInterval(() => { if (!document.hidden) scheduleLayers(); }, 60000);
+
+function marketAgeColor(iso) {
+  const hours = (Date.now() - Date.parse(iso || '')) / 3600000;
+  return !n(hours) ? '#6f8797' : hours < 24 ? '#8af0b3' : hours < 24 * 7 ? '#d6e88f' : hours < 24 * 30 ? '#ffbe76' : '#7d8d99';
+}
+function drawLayersOn(ctx, alpha) {
+  if (!layers) return;
+  ctx.save();
+  if (layer('layerHeat') && layers.heat.length) {
+    const max = Math.max(...layers.heat.map(c => c.count));
+    ctx.globalCompositeOperation = 'lighter';
+    for (const cell of layers.heat) {
+      const [x, y] = api.screen(cell.position), k = Math.log1p(cell.count) / Math.log1p(max);
+      const r = Math.max(4, Math.max(10, Math.ceil(layers.radius * 2 / 14)) * api.view().s * .55);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,190,118,${(.015 + .14 * k) * alpha})`); g.addColorStop(1, 'rgba(255,190,118,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  if (layer('layerLanes') && layers.lanes.length) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (const lane of layers.lanes) {
+      const a = api.screen(lane.from), b = api.screen(lane.to), k = Math.min(1, Math.log1p(lane.weight) / Math.log(8));
+      ctx.strokeStyle = lane.neutron ? `rgba(198,171,255,${(.25 + .6 * k) * alpha})` : `rgba(110,238,233,${(.12 + .5 * k) * alpha})`;
+      ctx.lineWidth = .7 + 2.2 * k; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  if (layer('layerStations') && layers.stations.length) {
+    const byEconomy = layer('stationEconomy');
+    ctx.globalAlpha = alpha;
+    for (const s of layers.stations) {
+      if (s.carrier) continue;
+      const [x, y] = api.screen(s.position);
+      ctx.fillStyle = byEconomy ? (ECONOMY[s.economy] || '#6f8797') : marketAgeColor(s.updatedAt);
+      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+// ---------- trades ----------
+function drawTrades(ctx) {
+  if (!trades.length || !layer('layerTrades')) return;
+  const top = trades.slice(0, 10), maxGross = Math.max(...top.map(t => t.gross));
+  ctx.save(); ctx.lineCap = 'round';
+  for (const t of [...top].reverse()) {
+    const a = api.screen(t.seller.coordinates), b = api.screen(t.buyer.coordinates), chosen = t === selectedTrade;
+    const age = (Date.now() - Date.parse(t.olderQuoteAt || '')) / 86400000, fresh = n(age) ? Math.max(.35, 1 - age / 14) : .5;
+    const mx = (a[0] + b[0]) / 2 - (b[1] - a[1]) * .18, my = (a[1] + b[1]) / 2 + (b[0] - a[0]) * .18;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(mx, my, b[0], b[1]);
+    ctx.strokeStyle = chosen ? '#cbffe4' : `rgba(138,240,179,${.55 * fresh})`; ctx.lineWidth = chosen ? 3 : 1 + 3 * t.gross / maxGross;
+    ctx.shadowColor = '#8af0b3'; ctx.shadowBlur = chosen ? 16 : 6; ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffa9a1'; ctx.beginPath(); ctx.arc(a[0], a[1], chosen ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8af0b3'; ctx.beginPath(); ctx.arc(b[0], b[1], chosen ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+const commodityLabel = id => String(id || '').toUpperCase();
+function renderTrades(result) {
+  const box = el('gtrade-results'); box.replaceChildren();
+  if (!trades.length) { box.append(set('p', 'No positive spread among reported markets within this radius and age. Widen the radius or allow older reports.')); return; }
+  const padName = p => ['?', 'S', 'M', 'L'][p] || '?';
+  for (const t of trades.slice(0, 20)) {
+    const card = set('section'); card.className = 'corridor-card'; card.setAttribute('aria-current', String(t === selectedTrade));
+    const pick = set('button'); pick.type = 'button'; pick.setAttribute('aria-label', `Show ${t.commodity} from ${t.seller.station} to ${t.buyer.station}`);
+    const head = set('span', commodityLabel(t.commodity)); head.className = 'gtrade-commodity';
+    const route = set('span'); route.className = 'corridor-route';
+    const sell = set('span', t.seller.station); sell.className = 'sell'; const buy = set('span', t.buyer.station); buy.className = 'buy'; route.append(sell, set('i', '→'), buy);
+    const math = set('span'); math.className = 'corridor-math';
+    math.append(set('span', `${format(t.spread)} cr/t`), set('strong', `${format(t.gross)} cr gross`), set('span', `${format(t.tonnes)} t`), set('span', t.directPathLy == null ? `${format(t.betweenLy)} ly apart` : `${format(t.directPathLy)} ly path`), set('span', `${format(t.returnPct)}% return`));
+    const note = set('span', `${t.seller.system} → ${t.buyer.system} · pads ${padName(t.seller.pad)} / ${padName(t.buyer.pad)} · ${reportAge(t.seller.updatedAt)} / ${reportAge(t.buyer.updatedAt)}`); note.className = 'corridor-note';
+    pick.append(head, route, math, note);
+    pick.addEventListener('click', () => { selectedTrade = t; for (const c of box.children) c.setAttribute('aria-current', String(c === card)); api.drawSoon(); });
+    const actions = set('div'); actions.className = 'corridor-actions';
+    for (const [label, offer] of [['Copy buy stop', t.seller], ['Copy sell stop', t.buyer]]) {
+      const b = set('button', label); b.type = 'button';
+      b.addEventListener('click', async () => { const ok = await api.copySystemName(offer.system); put('gtrade-status', ok ? `Copied ${offer.system}. Paste it into Elite’s Galaxy Map and plot the route there.` : `Copy unavailable. Enter ${offer.system} in Elite’s Galaxy Map.`); });
+      actions.append(b);
+    }
+    card.append(pick, actions); box.append(card);
+  }
+}
+async function findTrades() {
+  if (tradesBusy) return;
+  const c = galaxyCenter || pos(api.data().position);
+  if (!c) { put('gtrade-status', 'No recorded ship position. Center on a system first.'); return; }
+  tradesBusy = true; el('gtrade-find').disabled = true;
+  put('gtrade-status', `Ranking every reported commodity within ${el('gtrade-radius').value} ly of ${galaxyCenterName || api.data().system || 'your ship'}…`);
+  try {
+    const q = new URLSearchParams({x: c[0].toFixed(3), y: c[1].toFixed(3), z: c[2].toFixed(3), radius: el('gtrade-radius').value, cargo: el('gtrade-cargo').value, pad: el('gtrade-pad').value,
+      days: el('gtrade-days').value, fill: el('gtrade-fill').value, rank: el('gtrade-rank').value, carriers: el('gtrade-carriers').checked ? '1' : '0'});
+    const r = await fetch(`${api.remotePath('galaxy-trades')}?${q}`, {cache: 'no-store', signal: AbortSignal.timeout(12000)});
+    const body = await r.json(); if (!r.ok) throw Error(body.error || 'Trades unavailable');
+    trades = body.pairs || []; selectedTrade = trades[0] || null;
+    put('gtrade-status', `${trades.length ? trades.length + ' best' : 'No'} trades across ${body.commodities.length} commodities with reports in the last ${body.maxAgeDays} day${body.maxAgeDays === 1 ? '' : 's'} · ${body.candidatePairs.toLocaleString()} positive spreads considered · ${new Date(body.checkedAt).toLocaleTimeString()}. Reported prices, not guaranteed profit.`);
+    renderTrades(body); api.drawSoon();
+  } catch (e) { put('gtrade-status', `Trade ranking unavailable: ${e.message}.`); }
+  finally { tradesBusy = false; el('gtrade-find').disabled = false; }
+}
+
+// ---------- camera presets and center-on ----------
+function lookAt(p, radiusLy) {
+  const v = api.view(), [w, h] = api.size(), plane = api.plane();
+  if (plane === '3d') { v.center3 = p.slice(); v.cx = 0; v.cy = 0; }
+  else { const [a, b] = plane === 'xz' ? [0, 2] : plane === 'xy' ? [0, 1] : [1, 2]; v.cx = p[a]; v.cy = p[b]; }
+  v.s = Math.max(.001, Math.min(240, Math.min(w, h) / 2 / radiusLy));
+  api.holdView(); scheduleLayers(); api.drawSoon();
+}
+async function centerOn() {
+  const name = el('gcenter-name').value.trim();
+  if (!name) { put('gcenter-status', 'Enter a system name.'); return; }
+  el('gcenter-go').disabled = true; put('gcenter-status', `Locating ${name}…`);
+  try {
+    const r = await fetch(`${api.remotePath('edsm')}?name=${encodeURIComponent(name)}`, {cache: 'no-store', signal: AbortSignal.timeout(7500)});
+    const body = await r.json(); if (!r.ok) throw Error(body.error || 'Lookup unavailable');
+    const c = body.coordinates; if (!c) throw Error(`${name} has no reported coordinates in EDSM`);
+    galaxyCenter = [c.x, c.y, c.z]; galaxyCenterName = body.name;
+    put('gcenter-status', `Centered on ${body.name}. Layers and best trades now use this point; route, history and nearby modes stay on your ship.`);
+    el('gcenter-ship').disabled = false; layers = null; lookAt(galaxyCenter, 500);
+  } catch (e) { put('gcenter-status', e.message); }
+  finally { el('gcenter-go').disabled = false; }
+}
+function backToShip() {
+  galaxyCenter = null; galaxyCenterName = ''; el('gcenter-ship').disabled = true; layers = null;
+  const p = pos(api.data().position);
+  put('gcenter-status', p ? 'Back on your ship.' : 'No recorded ship position yet.');
+  if (p) lookAt(p, 500);
+}
+
+// ---------- feed status ----------
+async function refreshStatus() {
+  try {
+    const r = await fetch(api.remotePath('galaxy-status'), {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    status = await r.json(); if (!r.ok) throw Error(status.error);
+    const f = status.feed, s = status.store, seeded = status.seed && status.seed.stations && status.seed.stations.at;
+    put('gfeed-status', `${f.paused ? 'Live feed paused' : f.connected ? 'Live feed connected' : 'Live feed reconnecting'} · ${f.perMinute.toLocaleString()} messages a minute · ${s.markets.toLocaleString()} markets · ${s.lanes.toLocaleString()} lanes${seeded ? ' · seeded ' + new Date(seeded).toLocaleDateString() : ' · not seeded yet'}`);
+    el('gfeed-dot').className = f.paused ? 'paused' : f.connected ? 'live' : '';
+    if (el('gfeed-toggle')) el('gfeed-toggle').textContent = f.paused ? 'Resume live feed' : 'Pause live feed';
+  } catch { put('gfeed-status', 'Galaxy data unavailable.'); }
+}
+async function toggleFeed() {
+  if (!status) return;
+  el('gfeed-toggle').disabled = true;
+  try { await fetch('/cockpit/galaxy-feed', {method: 'POST', body: JSON.stringify({paused: !status.feed.paused}), signal: AbortSignal.timeout(5000)}); await refreshStatus(); }
+  catch {} finally { el('gfeed-toggle').disabled = false; }
+}
+
+// ---------- live tracers ----------
+const live = el('live'), lctx = live.getContext('2d');
+let cursor = 0, tracers = [], liveTimer = 0, rafId = 0, lastFrame = 0, primed = false;
+function syncOverlay(d) {
+  const [w, h] = api.size();
+  if (live.width !== Math.round(w * d) || live.height !== Math.round(h * d)) { live.width = Math.round(w * d); live.height = Math.round(h * d); }
+  live.dataset.d = d;
+}
+async function pollLive() {
+  clearTimeout(liveTimer);
+  if (!layer('layerLive') || document.hidden) { liveTimer = setTimeout(pollLive, 4000); return; }
+  try {
+    const r = await fetch(`${api.remotePath('galaxy-live')}?since=${cursor}`, {cache: 'no-store', signal: AbortSignal.timeout(4000)});
+    const body = await r.json();
+    if (r.ok) {
+      const now = performance.now(), wall = Date.now(), fresh = body.events.filter(e => pos(e.position) && (primed || wall - e.at < 15000));
+      const first = fresh.length ? Math.min(...fresh.map(e => e.at)) : 0;
+      for (const e of fresh) tracers.push({p: e.position, type: e.type, start: now + Math.min(1900, Math.max(0, e.at - first))});
+      if (tracers.length > 600) tracers = tracers.slice(-600);
+      cursor = body.cursor; primed = true;
+      if (fresh.length) animate();
+    }
+  } catch {}
+  liveTimer = setTimeout(pollLive, 2000);
+}
+function drawTracers(now) {
+  const d = Number(live.dataset.d) || 1, [w, h] = api.size();
+  lctx.setTransform(d, 0, 0, d, 0, 0); lctx.clearRect(0, 0, w, h);
+  const still = reduced.matches, span = 3000;
+  tracers = tracers.filter(t => still ? now - t.start < 12000 : now - t.start < span);
+  lctx.globalCompositeOperation = 'lighter';
+  for (const t of tracers) {
+    const age = now - t.start; if (age < 0) continue;
+    const [x, y] = api.screen(t.p); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+    const color = TRACE[t.type] || '#ffffff';
+    if (still) { lctx.globalAlpha = .8; lctx.fillStyle = color; lctx.beginPath(); lctx.arc(x, y, 2.2, 0, Math.PI * 2); lctx.fill(); continue; }
+    const k = age / span;
+    lctx.globalAlpha = (1 - k) * .9; lctx.strokeStyle = color; lctx.lineWidth = 1.2;
+    lctx.beginPath(); lctx.arc(x, y, 2 + 16 * Math.sqrt(k), 0, Math.PI * 2); lctx.stroke();
+    lctx.globalAlpha = (1 - k); lctx.fillStyle = color; lctx.beginPath(); lctx.arc(x, y, 2.4 * (1 - k) + .6, 0, Math.PI * 2); lctx.fill();
+  }
+  lctx.globalAlpha = 1; lctx.globalCompositeOperation = 'source-over';
+}
+function animate() {
+  if (rafId || document.hidden) return;
+  if (reduced.matches) { drawTracers(performance.now()); return; }
+  const step = now => {
+    rafId = 0;
+    if (document.hidden || !tracers.length || !layer('layerLive')) { drawTracers(now); return; }
+    if (now - lastFrame >= 33) { lastFrame = now; drawTracers(now); }
+    rafId = requestAnimationFrame(step);
+  };
+  rafId = requestAnimationFrame(step);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(rafId); rafId = 0; tracers = []; drawTracers(performance.now()); } else { pollLive(); } });
+
+// ---------- hooks from atlas.js ----------
+function drawBackground(ctx, d) {
+  syncOverlay(d);
+  if (!layer('layerDensity')) return;
+  const b = api.bands(), plane = api.plane();
+  if (plane === 'xy' || plane === 'yz' || b.local >= .999) return;
+  loadMeta(); if (!meta) return;
+  drawGrid(ctx, d, 'galaxy', (1 - b.local) * (1 - b.regional * .6) * .8);
+  if (b.regional > .01) drawGrid(ctx, d, 'bubble', b.regional * .5);
+}
+function drawLayers(ctx) {
+  const b = api.bands();
+  if (b.local < .999) drawLayersOn(ctx, 1 - b.local);
+  drawTrades(ctx);
+  if (b.local < .95) {
+    ctx.save(); ctx.font = '700 10px ui-monospace,SFMono-Regular,monospace'; ctx.textAlign = 'left';
+    const marks = [...LANDMARKS, ...(galaxyCenter ? [{name: galaxyCenterName, p: galaxyCenter, chosen: true}] : [])];
+    for (const m of marks) {
+      const [x, y] = api.screen(m.p);
+      ctx.globalAlpha = 1 - b.local; ctx.strokeStyle = m.chosen ? '#ffdf8d' : '#e8f5ffaa'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, m.chosen ? 6 : 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = m.chosen ? '#ffdf8d' : '#d6ecf7'; ctx.fillText(m.name.toUpperCase(), x + 9, y + 3);
+    }
+    ctx.restore();
+  }
+}
+function afterDraw() { scheduleLayers(); if (!rafId) drawTracers(performance.now()); }
+
+// ---------- wiring ----------
+el('gtrade-find').addEventListener('click', findTrades);
+el('gcenter-go').addEventListener('click', centerOn);
+el('gcenter-name').addEventListener('keydown', e => { if (e.key === 'Enter') centerOn(); });
+el('gcenter-ship').addEventListener('click', backToShip);
+el('zoomBubble').addEventListener('click', () => lookAt(galaxyCenter || pos(api.data().position) || [0, 0, 0], 2000));
+el('zoomGalaxy').addEventListener('click', () => lookAt(GALACTIC_CENTER, 42000));
+if (api.touch) el('gfeed-toggle').remove(); else el('gfeed-toggle').addEventListener('click', toggleFeed);
+for (const id of ['layerDensity', 'layerLanes', 'layerHeat', 'layerStations', 'stationEconomy', 'layerTrades', 'layerLive']) el(id).addEventListener('change', () => {
+  if (id === 'layerLive') { if (!layer('layerLive')) { tracers = []; drawTracers(performance.now()); } else pollLive(); }
+  scheduleLayers(); api.drawSoon();
+});
+refreshStatus(); setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
+pollLive();
+
+return {drawBackground, drawLayers, afterDraw, hasDensity: () => Boolean(meta) && layer('layerDensity') && api.plane() !== 'xy' && api.plane() !== 'yz'};
+};

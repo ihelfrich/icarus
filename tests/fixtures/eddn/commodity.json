@@ -1,0 +1,281 @@
+{
+ "header": {
+  "softwareVersion": "5.0.5",
+  "softwareName": "EDDI",
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "gatewayTimestamp": "2026-12-14T01:18:47.391434Z"
+ },
+ "$schemaRef": "https://eddn.edcd.io/schemas/commodity/3",
+ "message": {
+  "timestamp": "2026-12-14T01:18:46Z",
+  "systemName": "Col 285 Sector YS-T b19-1",
+  "stationName": "Phillips Orbital",
+  "stationType": "Coriolis",
+  "marketId": 4370668803,
+  "commodities": [
+   {
+    "name": "platinum",
+    "meanPrice": 55505,
+    "buyPrice": 0,
+    "demand": 819,
+    "demandBracket": 3,
+    "sellPrice": 60641,
+    "stock": 0,
+    "stockBracket": 0,
+    "statusFlags": [
+     "Consumer"
+    ]
+   },
+   {
+    "name": "palladium",
+    "meanPrice": 50356,
+    "buyPrice": 47928,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 47328,
+    "stock": 6479,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "gold",
+    "meanPrice": 47113,
+    "buyPrice": 44021,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 43465,
+    "stock": 26204,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "silver",
+    "meanPrice": 36553,
+    "buyPrice": 33517,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 32677,
+    "stock": 103728,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "bertrandite",
+    "meanPrice": 18210,
+    "buyPrice": 16982,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 16530,
+    "stock": 256613,
+    "stockBracket": 1,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "indite",
+    "meanPrice": 11044,
+    "buyPrice": 9640,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 9380,
+    "stock": 262948,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "gallite",
+    "meanPrice": 11557,
+    "buyPrice": 10942,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 10655,
+    "stock": 300201,
+    "stockBracket": 1,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "coltan",
+    "meanPrice": 5967,
+    "buyPrice": 5390,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 5165,
+    "stock": 116079,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "uraninite",
+    "meanPrice": 2861,
+    "buyPrice": 2644,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 2528,
+    "stock": 954906,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "lepidolite",
+    "meanPrice": 741,
+    "buyPrice": 783,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 746,
+    "stock": 118474,
+    "stockBracket": 1,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "cobalt",
+    "meanPrice": 3546,
+    "buyPrice": 2581,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 2462,
+    "stock": 763586,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "rutile",
+    "meanPrice": 2023,
+    "buyPrice": 1911,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 1859,
+    "stock": 261690,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "bauxite",
+    "meanPrice": 1096,
+    "buyPrice": 1020,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 975,
+    "stock": 453404,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "water",
+    "meanPrice": 260,
+    "buyPrice": 0,
+    "demand": 201380,
+    "demandBracket": 2,
+    "sellPrice": 632,
+    "stock": 0,
+    "stockBracket": 0,
+    "statusFlags": [
+     "Consumer"
+    ]
+   },
+   {
+    "name": "beryllium",
+    "meanPrice": 40192,
+    "buyPrice": 38259,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 37799,
+    "stock": 15732,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "indium",
+    "meanPrice": 23269,
+    "buyPrice": 21604,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 21339,
+    "stock": 140185,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "gallium",
+    "meanPrice": 25117,
+    "buyPrice": 23595,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 23309,
+    "stock": 15254,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "tantalum",
+    "meanPrice": 13735,
+    "buyPrice": 12372,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 12217,
+    "stock": 173331,
+    "stockBracket": 3,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "uranium",
+    "meanPrice": 7138,
+    "buyPrice": 6447,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 6364,
+    "stock": 35556,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   },
+   {
+    "name": "lithium",
+    "meanPrice": 1830,
+    "buyPrice": 1468,
+    "demand": 1,
+    "demandBracket": 0,
+    "sellPrice": 1428,
+    "stock": 105962,
+    "stockBracket": 2,
+    "statusFlags": [
+     "Producer"
+    ]
+   }
+  ],
+  "horizons": true,
+  "odyssey": true
+ }
+}

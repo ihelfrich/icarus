@@ -1,0 +1,68 @@
+const test = require('node:test'), assert = require('node:assert/strict')
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http')
+const {createGalaxyService} = require('../src/service/galaxy-service')
+const L = require('../src/service/galaxy-seed-lib')
+
+function fakeListener() {
+  const state = {paused: false}
+  return Object.assign(state, {start: opts => { state.paused = !!opts.paused; return {pause: () => { state.paused = true }, resume: () => { state.paused = false }, stop() {}, status: () => ({connected: true, paused: state.paused, received: 5, perMinute: 5})} }})
+}
+
+async function serve(service) {
+  const server = http.createServer((req, res) => service.handler(req, res, () => { res.statusCode = 404; res.end() }))
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${server.address().port}`
+  return {base, close: () => new Promise(r => server.close(r))}
+}
+
+test('status, trades, layers, live, density and feed toggle', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-'))
+  fs.mkdirSync(path.join(dir, 'density'))
+  fs.writeFileSync(path.join(dir, 'density', 'meta.json'), JSON.stringify({grids: {galaxy: {width: 4, height: 4, tile: 4, bounds: {}, flipZ: true}}}))
+  fs.writeFileSync(path.join(dir, 'density', 'galaxy-0-0.png'), L.encodePngGray8(4, 4, new Uint8Array(16)))
+  const listener = fakeListener()
+  const svc = createGalaxyService({dir, journeyReader: () => ({position: [0, 0, 0], system: 'Sol'}), startListener: listener.start, backfillLookup: null})
+  const s = await serve(svc)
+  try {
+    const status = await (await fetch(s.base + '/cockpit/galaxy-status')).json()
+    assert.equal(status.feed.connected, true)
+    assert.equal(typeof status.store.markets, 'number')
+
+    const trades = await fetch(s.base + '/cockpit/galaxy-trades?cargo=100&pad=2')
+    assert.equal(trades.status, 200)
+    assert.deepEqual((await trades.json()).pairs, [])
+    assert.equal((await fetch(s.base + '/cockpit/galaxy-trades?cargo=0&pad=2')).status, 400)
+    assert.equal((await fetch(s.base + '/cockpit/galaxy-trades?cargo=100&pad=2&days=12')).status, 400)
+
+    const layers = await (await fetch(s.base + '/cockpit/galaxy-layers?x=0&y=0&z=0&radius=999999')).json()
+    assert.equal(layers.radius, 25000)
+    assert.deepEqual(Object.keys(layers).sort(), ['center', 'heat', 'lanes', 'radius', 'stations'])
+
+    svc.live.push({type: 'jump', position: [1, 2, 3], at: Date.now()})
+    const live = await (await fetch(s.base + '/cockpit/galaxy-live?since=0')).json()
+    assert.equal(live.events.length, 1)
+
+    const meta = await (await fetch(s.base + '/cockpit/galaxy-density')).json()
+    assert.ok(meta.grids.galaxy)
+    const tile = await (await fetch(s.base + '/cockpit/galaxy-density?grid=galaxy&tile=0,0')).json()
+    assert.match(tile.png, /^data:image\/png;base64,/)
+    assert.equal((await fetch(s.base + '/cockpit/galaxy-density?grid=galaxy&tile=../x')).status, 400)
+    assert.equal((await fetch(s.base + '/cockpit/galaxy-density?grid=nope&tile=0,0')).status, 404)
+
+    const post = await fetch(s.base + '/cockpit/galaxy-feed', {method: 'POST', body: JSON.stringify({paused: true})})
+    assert.equal((await post.json()).feed.paused, true)
+    assert.equal(svc.store.getMeta('feed.paused'), true)
+    assert.equal((await fetch(s.base + '/cockpit/galaxy-feed')).status, 405)
+  } finally { await s.close(); svc.stop() }
+})
+
+test('a paused feed stays paused across a restart', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-'))
+  const first = createGalaxyService({dir, journeyReader: () => ({}), startListener: fakeListener().start, backfillLookup: null})
+  first.store.setMeta('feed.paused', true)
+  first.stop()
+  const listener = fakeListener()
+  const second = createGalaxyService({dir, journeyReader: () => ({}), startListener: listener.start, backfillLookup: null})
+  assert.equal(listener.paused, true)
+  second.stop()
+})

@@ -1,0 +1,34 @@
+{
+ "$schemaRef": "https://eddn.edcd.io/schemas/journal/1",
+ "header": {
+  "gameversion": "4.5.0.0",
+  "gamebuild": "r337337/r0 ",
+  "softwareName": "EDO Materials Helper",
+  "softwareVersion": "3.16.5",
+  "gatewayTimestamp": "2026-12-14T01:18:47.791087Z"
+ },
+ "message": {
+  "timestamp": "2026-12-13T20:47:54Z",
+  "event": "FSDJump",
+  "horizons": true,
+  "odyssey": true,
+  "Taxi": false,
+  "Multicrew": false,
+  "StarSystem": "Preia Phoe QM-O b24-9",
+  "SystemAddress": 20392637642449,
+  "StarPos": [
+   -5173.40625,
+   -405.5625,
+   10977.03125
+  ],
+  "SystemAllegiance": "",
+  "SystemEconomy": "$economy_None;",
+  "SystemSecondEconomy": "$economy_None;",
+  "SystemGovernment": "$government_None;",
+  "SystemSecurity": "$GAlAXY_MAP_INFO_state_anarchy;",
+  "Population": 0,
+  "Body": "Preia Phoe QM-O b24-9 A",
+  "BodyID": 1,
+  "BodyType": "Star"
+ }
+}
