@@ -11,6 +11,7 @@ const L = require('../src/service/galaxy-seed-lib')
 const STATIONS_URL = 'https://www.edsm.net/dump/stations.json.gz'
 const SYSTEMS_URL = 'https://www.edsm.net/dump/systemsWithCoordinates.json.gz'
 const TILE = 512, BATCH = 250
+let flushes = 0
 
 const args = process.argv.slice(2)
 const flag = name => args.includes(name)
@@ -53,6 +54,7 @@ async function stationsPass(store) {
       }
     })
     batch = []
+    if (++flushes % 200 === 0) store.checkpoint()
   }
   try {
     for await (const line of lines) {
@@ -83,7 +85,7 @@ async function systemsPass(store) {
   const counts = {systems: 0, matched: 0}
   const stop = reporter('systems', progress, counts)
   let batch = []
-  const flush = () => { store.transaction(() => { for (const s of batch) store.upsertSystem(s) }); batch = [] }
+  const flush = () => { store.transaction(() => { for (const s of batch) store.upsertSystem(s) }); batch = []; if (++flushes % 200 === 0) store.checkpoint() }
   try {
     for await (const line of lines) {
       const s = L.parseSystemLine(line)

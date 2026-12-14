@@ -18,18 +18,21 @@ function zmqConnect() {
   }
 }
 
+const LIVE_LATE_MS = 600000
+
 function startEddnListener({store, live, normalize, connect = zmqConnect, now = () => Date.now(), silenceMs = 120000, checkMs = 15000, retryMs = 10000, paused = false, log = () => {}}) {
   let stopped = false, conn = null, lastMessageAt = 0, connectedAt = 0, received = 0, reconnects = 0, lastError = null
   const minute = []
 
-  function route(r) {
+  // Live tracers show arrival here, so they carry receive time; uploads more than LIVE_LATE_MS late are history, not live.
+  function route(r, t) {
     switch (r.kind) {
       case 'market': return store.upsertMarket(r)
       case 'station': return store.upsertStation(r)
       case 'system': return store.upsertSystem(r)
       case 'lane': return store.addLane(r)
       case 'event':
-        live.push(r)
+        if (!(t - r.at > LIVE_LATE_MS)) live.push({...r, at: t})
         if (HEAT_KINDS.has(r.type)) store.addHeat({position: r.position, kind: r.type, at: r.at})
     }
   }
@@ -44,7 +47,7 @@ function startEddnListener({store, live, normalize, connect = zmqConnect, now = 
     let envelope
     try { envelope = JSON.parse(zlib.inflateSync(buf).toString('utf8')) } catch { return }
     for (const r of normalize(envelope)) {
-      try { route(r) } catch (e) { lastError = e.message }
+      try { route(r, t) } catch (e) { lastError = e.message }
     }
   }
 

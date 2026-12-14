@@ -56,3 +56,17 @@ test('silence closes the socket and reconnects', async () => {
   assert.ok(connect.count() >= 2, `connected ${connect.count()} times`)
   l.stop()
 })
+
+test('live events carry receive time; late uploads never reach the live ring', async () => {
+  const live = createLiveFeed({})
+  const fresh = structuredClone(require('./fixtures/eddn/fsdjump.json')), late = structuredClone(fresh)
+  fresh.message.timestamp = new Date(Date.now() - 5000).toISOString()
+  late.message.timestamp = new Date(Date.now() - 3600000).toISOString()
+  const before = Date.now()
+  const l = startEddnListener({store: recorder([]), live, normalize, connect: fakeConnect([late, fresh])})
+  await wait(30)
+  const events = live.since(0).events
+  assert.equal(events.length, 1)
+  assert.ok(events[0].at >= before)
+  l.stop()
+})

@@ -87,3 +87,23 @@ test('a market dated in the future is rejected so it cannot pin itself forever',
   assert.equal(s.status().markets, 0)
   assert.equal(s.upsertMarket({marketId: 50, systemName: 'A', stationName: 'S', stationType: 'Outpost', updatedAt: new Date(T + 3600000).toISOString(), rows: row}), true)
 })
+
+test('checkpoint truncates the write-ahead log so bulk writes cannot grow it without bound', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  for (let b = 0; b < 20; b++) s.transaction(() => {
+    for (let i = 0; i < 200; i++) s.upsertMarket({marketId: b * 1000 + i, systemName: 'Alpha', stationName: 'P' + i, stationType: 'Coriolis', updatedAt: new Date(T - day).toISOString(),
+      rows: Array.from({length: 20}, (_, k) => ({commodity: 'c' + k, buyPrice: 100 + k, sellPrice: 90 + k, stock: 10, demand: 10}))})
+  })
+  assert.ok(fs.statSync(s.file + '-wal').size > 1e6, 'test should produce a large WAL first')
+  s.checkpoint()
+  assert.ok(fs.statSync(s.file + '-wal').size < 64 * 1024, `wal ${fs.statSync(s.file + '-wal').size} bytes after checkpoint`)
+  s.close()
+})
+
+test('resolving coordinates by system address uses an index, not a scan of every station', () => {
+  const s = openStore({dir: tmp(), now: () => T})
+  const {DatabaseSync} = require('node:sqlite'), db = new DatabaseSync(s.file)
+  const plan = db.prepare('EXPLAIN QUERY PLAN SELECT market_id FROM stations WHERE system_address = ?').all('1').map(r => r.detail).join(' | ')
+  assert.match(plan, /USING (COVERING )?INDEX/, plan)
+  db.close(); s.close()
+})

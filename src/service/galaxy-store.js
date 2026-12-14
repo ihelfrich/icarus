@@ -36,11 +36,12 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
   fs.mkdirSync(dir, {recursive: true})
   const file = path.join(dir, 'galaxy.sqlite')
   const db = new DatabaseSync(file)
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000; PRAGMA synchronous=NORMAL;
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA journal_size_limit=33554432; PRAGMA busy_timeout=10000; PRAGMA synchronous=NORMAL;
     CREATE TABLE IF NOT EXISTS systems(address TEXT PRIMARY KEY, name TEXT, name_lc TEXT, x REAL, y REAL, z REAL);
     CREATE INDEX IF NOT EXISTS systems_name ON systems(name_lc);
     CREATE TABLE IF NOT EXISTS stations(market_id INTEGER PRIMARY KEY, system_address TEXT, system_name TEXT, name TEXT, type TEXT, pad INTEGER, arrival_ls REAL, economy TEXT, second_economy TEXT);
     CREATE TABLE IF NOT EXISTS markets(market_id INTEGER PRIMARY KEY, system_name TEXT, system_lc TEXT, station_name TEXT, station_type TEXT, updated_at INTEGER, x REAL, y REAL, z REAL);
+    CREATE INDEX IF NOT EXISTS stations_system ON stations(system_address);
     CREATE INDEX IF NOT EXISTS markets_system ON markets(system_lc);
     CREATE INDEX IF NOT EXISTS markets_time ON markets(updated_at);
     CREATE TABLE IF NOT EXISTS commodities(id INTEGER PRIMARY KEY, name TEXT UNIQUE);
@@ -250,6 +251,9 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
     return Number(prep('mktOld', 'DELETE FROM markets WHERE updated_at < ?').run(cutoff).changes)
   }
 
+  // Bulk writers call this between batches: a WAL left to auto-checkpoint grew to 2.7 GB during the first full seed.
+  function checkpoint() { db.exec('PRAGMA wal_checkpoint(TRUNCATE)') }
+
   function prune() {
     const t = now()
     const result = transaction(() => {
@@ -279,7 +283,7 @@ function openStore({dir, now = () => Date.now(), budgetBytes = 2 * 1024 ** 3} = 
   }
 
   return {upsertSystem, upsertStation, upsertMarket, offersFor, commoditiesNear, stationsNear, addLane, lanesNear, addHeat, heatNear,
-    unresolvedSystemNames, unresolvedSystemAddresses, getMeta, setMeta, status, prune, transaction, close: () => db.close(), dir, file}
+    unresolvedSystemNames, unresolvedSystemAddresses, getMeta, setMeta, status, prune, checkpoint, transaction, close: () => db.close(), dir, file}
 }
 
 module.exports = {openStore, resolveCacheDir, padFor}
