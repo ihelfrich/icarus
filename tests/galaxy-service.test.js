@@ -81,3 +81,16 @@ test('arrival brief is served for the journal system from injected body reports'
     assert.deepEqual(brief.bodies.worth.map(b => b.short), ['3'])
   } finally { await s.close(); svc.stop && svc.stop() }
 })
+
+test('travel history is served as totals, systems and bare coordinate paths', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-'))
+  const travel = {totals: {jumps: 1, systems: 2}, systems: [{name: 'A', position: [0, 0, 0]}, {name: 'B', position: [1, 2, 3]}], paths: [[{name: 'A', p: [0, 0, 0]}, {name: 'B', p: [1, 2, 3]}]]}
+  const svc = createGalaxyService({dir, journeyReader: () => ({}), travelReader: () => travel, startListener: fakeListener().start, backfillLookup: null})
+  const s = await serve(svc)
+  try {
+    const body = await (await fetch(s.base + '/cockpit/travel-history')).json()
+    assert.deepEqual(body.paths, [[[0, 0, 0], [1, 2, 3]]])
+    assert.equal(body.totals.jumps, 1)
+    assert.equal(body.systems.length, 2)
+  } finally { await s.close(); svc.stop && svc.stop() }
+})

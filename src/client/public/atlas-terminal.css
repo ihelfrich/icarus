@@ -182,6 +182,8 @@ body.map-focus .mast,body.map-focus .telemetry,body.map-focus .route-insight,bod
 .brief-worth em{grid-column:1/-1;font-style:normal;font-size:11px;color:rgb(214,192,171)}
 .brief-worth li.far{opacity:.6}
 @media(max-width:600px){.brief{left:10px;top:60px;width:calc(100% - 20px);max-height:60%}.brief-worth{padding-left:0}}
+.key.travels{background:rgb(141,242,255);box-shadow:0 0 6px rgb(141,242,255)}
+.travel-stats{flex-basis:100%;font:11px/1.4 ui-monospace,monospace;color:rgb(214,192,171)}
 
 
 /* ---- terminal-only rules (scripts/build-atlas-skin.js) ---- */

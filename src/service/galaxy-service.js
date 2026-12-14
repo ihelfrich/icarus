@@ -12,7 +12,7 @@ const AGE_OPTIONS = new Set([1, 3, 7, 30, 90])
 const clamp = (lo, hi, v) => Math.max(lo, Math.min(hi, v))
 const fail = (status, message) => Object.assign(new Error(message), {status})
 
-function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLookup = require('./edsm-bodies').createLookup(), startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
+function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLookup = require('./edsm-bodies').createLookup(), travelReader, startListener = opts => startEddnListener(opts), backfillLookup = require('./edsm').createLookup(), log = () => {}} = {}) {
   const store = openStore({dir})
   const live = createLiveFeed({})
   const listener = startListener({store, live, normalize, paused: store.getMeta('feed.paused') === true, log})
@@ -85,6 +85,14 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLook
 
   const arrivalBrief = journeyReader ? createBrief({journeyReader, bodiesLookup, store}) : async () => { throw fail(503, 'Journal unavailable') }
 
+  // The commander's lifetime travel record. Paths are sent as bare coordinates; the newest systems win when
+  // the record outgrows what a map can usefully draw.
+  function travels() {
+    if (!travelReader) throw fail(503, 'Journal unavailable')
+    const t = travelReader()
+    return {totals: t.totals, systems: t.systems.slice(-15000), paths: t.paths.map(p => p.map(x => x.p))}
+  }
+
   const routes = {
     '/cockpit/galaxy-status': () => status(),
     '/cockpit/galaxy-density': density,
@@ -92,6 +100,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, bodiesLook
     '/cockpit/galaxy-layers': layers,
     '/cockpit/galaxy-trades': trades,
     '/cockpit/arrival-brief': () => arrivalBrief(),
+    '/cockpit/travel-history': travels,
   }
 
   function readBody(req) {

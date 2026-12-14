@@ -251,7 +251,7 @@ if (DEVELOPMENT) {
     res.end()
   }
   let galaxy = null
-  try { galaxy = require('./galaxy-service').createGalaxyService({journeyReader, bodiesLookup: edsmBodiesLookup, log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
+  try { galaxy = require('./galaxy-service').createGalaxyService({journeyReader, bodiesLookup: edsmBodiesLookup, travelReader: require('./travel-history').createTravelReader(LOG_DIR), log: m => console.log(m)}) } catch (e) { console.error('Galaxy map unavailable:', e.message) }
   const galaxyHandler = galaxy ? galaxy.handler : (req, res, next) => next()
   const shutdown = () => { try { if (galaxy) galaxy.stop() } finally { process.exit(0) } }
   process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown)

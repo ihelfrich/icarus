@@ -23,6 +23,7 @@ const tiles = {galaxy: new Map(), bubble: new Map()}, loading = new Set();
 let layers = null, layersKey = '', layersBusy = false, layersTimer = 0;
 let trades = [], selectedTrade = null, tradesBusy = false;
 let galaxyCenter = null, galaxyCenterName = '';
+let travels = null;
 let status = null;
 
 // ---------- bands and geometry ----------
@@ -171,6 +172,38 @@ function drawLayersOn(ctx, alpha) {
       ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+// ---------- my travels ----------
+// Every system the commander has visited, from all journals on disk, and the paths flown between them.
+async function fetchTravels() {
+  if (!layer('layerTravels') || document.hidden) return;
+  try {
+    const r = await fetch(api.remotePath('travel-history'), {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+    const body = await r.json(); if (!r.ok) throw Error(body.error);
+    travels = body; api.drawSoon();
+    const t = body.totals, int = v => Intl.NumberFormat().format(Math.round(v));
+    put('travel-stats', t.systems ? `Your travels: ${int(t.jumps)} jumps · ${int(t.systems)} systems · ${int(t.distanceLy)} ly flown · farthest ${int(t.farthestFromSolLy)} ly from Sol${t.firstDiscoveries ? ` · ${int(t.firstDiscoveries)} first discoveries` : ''} · since ${new Date(t.since).toLocaleDateString()}` : 'No travels recorded in the journals yet.');
+  } catch {}
+}
+function drawTravels(ctx) {
+  if (!travels || !layer('layerTravels')) return;
+  const b = api.bands(), [w, h] = api.size(), wide = 1 - b.local;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = `rgba(255,223,141,${.35 + .45 * wide})`; ctx.shadowColor = 'rgba(255,223,141,.9)'; ctx.shadowBlur = 6; ctx.lineWidth = 1.2 + wide;
+  for (const path of travels.paths) {
+    ctx.beginPath();
+    path.forEach((p, i) => { const [x, y] = api.screen(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  // Visited systems: a dot each once zoomed out of the local band, where the local map already marks them.
+  if (wide > .05) for (const s of travels.systems) {
+    const [x, y] = api.screen(s.position); if (x < -5 || y < -5 || x > w + 5 || y > h + 5) continue;
+    ctx.fillStyle = s.firstDiscoveries ? `rgba(255,255,255,${wide})` : `rgba(255,223,141,${.8 * wide})`;
+    const r = s.firstDiscoveries ? 2.6 : 1.6; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -361,6 +394,7 @@ function drawBackground(ctx, d) {
 function drawLayers(ctx) {
   const b = api.bands();
   if (b.local < .999) drawLayersOn(ctx, 1 - b.local);
+  drawTravels(ctx);
   drawTrades(ctx);
   if (b.local < .95) {
     ctx.save(); ctx.font = '700 10px ui-monospace,SFMono-Regular,monospace'; ctx.textAlign = 'left';
@@ -388,6 +422,8 @@ for (const id of ['layerDensity', 'layerLanes', 'layerHeat', 'layerStations', 's
   if (id === 'layerLive') { if (!layer('layerLive')) { tracers = []; drawTracers(performance.now()); } else pollLive(); }
   scheduleLayers(); api.drawSoon();
 });
+el('layerTravels').addEventListener('change', () => { if (layer('layerTravels') && !travels) fetchTravels(); api.drawSoon(); });
+fetchTravels(); setInterval(fetchTravels, 60000);
 refreshStatus(); setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
 pollLive();
 
