@@ -31,7 +31,7 @@ function render(data) {
   for (const s of systems.slice(0, 40)) {
     const item = el('li', 'loop'), rate = el('div', 'rate'), legs = el('div')
     rate.append(el('strong', '', credits(s.perHour)), el('span', '', 'per hour, estimated'), el('span', '', `${credits(s.typical)} likely`))
-    legs.append(el('b', '', s.system))
+    const head = el('div', 'syshead'); head.append(el('b', '', s.system), Desk.copyButton(s.system)); legs.append(head)
     for (const b of s.bodies) legs.append(bodyRow(s.system, b))
     item.append(rate, legs, el('div', 'meta', `${s.distanceLy} ly away · ${s.jumps} ${s.jumps === 1 ? 'jump' : 'jumps'} · about ${Math.round(s.minutes)} minutes for ${s.signals} ${s.signals === 1 ? 'sample set' : 'sample sets'}` + (s.best > s.typical ? ` · up to ${credits(s.best)}` : '')))
     list.append(item)
@@ -54,4 +54,5 @@ async function load() {
 }
 for (const b of document.querySelectorAll('[data-radius]')) b.addEventListener('click', () => { radius = Number(b.dataset.radius); localStorage.setItem('exobio.radius', radius); load() })
 if (![30, 60, 100, 200].includes(radius)) radius = 60
+Desk.cap($('systems'), 8); Desk.selfRefresh(['exobio.html', 'exobio.js', 'desk.js', 'desk.css'])
 load()

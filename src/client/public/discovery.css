@@ -27,3 +27,4 @@ body{font-size:16px}
 .tally .box .copy{margin:8px 0 0}
 @media(max-width:640px){.cand{grid-template-columns:1fr}.views button{min-height:48px}}
 .desk{flex-wrap:wrap}.wallet strong{overflow-wrap:anywhere}
+@media(max-width:640px){.wallet strong{font-size:17px;overflow-wrap:normal}h1{font-size:20px}}

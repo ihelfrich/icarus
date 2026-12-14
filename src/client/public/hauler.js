@@ -9,6 +9,7 @@
   const state = {ship: '', where: 'bubble', days: 3, owned: false}
   const age = iso => { const h = (Date.now() - Date.parse(iso)) / 36e5; return !Number.isFinite(h) ? 'unknown age' : h < 1 ? 'under an hour old' : h < 48 ? `${Math.round(h)} hours old` : `${Math.round(h / 24)} days old` }
   const place = o => `${o.station}, ${o.system}`
+  const stop = (text, system) => { const span = make('span', '', text); span.append(Desk.copyButton(system, 'Copy system')); return span }
 
   function ships(plan) {
     const box = el('ships'); box.replaceChildren()
@@ -18,7 +19,7 @@
       b.append(make('strong', '', s.name), make('small', '', `${s.cargo} tons · ${s.pad === 3 ? 'large' : 'medium'} pad · about ${s.ladenJumpLy} ly loaded`),
         make('small', '', `${millions(s.cost)} fitted for cargo`))
       if (s.why) b.append(make('small', 'why', s.why)); else if (s.note) b.append(make('small', '', s.note))
-      b.addEventListener('click', () => { state.ship = s.id; load() })
+      b.addEventListener('click', () => { state.ship = s.id; load(); Desk.show('loops') })
       box.append(b)
     }
     const p = plan.recommendation.pick
@@ -36,8 +37,8 @@
       const legs = make('div')
       for (const [label, g] of [['Out', l.out], ['Back', l.back]]) {
         const d = make('div', 'leg')
-        d.append(make('i', '', label), make('b', '', `${g.tonnes} t of ${g.name}`), make('i', '', 'Buy'), make('span', '', `${place(g.seller)} at ${credits(g.seller.price)}`),
-          make('i', '', 'Sell'), make('span', '', `${place(g.buyer)} at ${credits(g.buyer.price)}, ${Math.round(g.buyer.arrivalLs ?? 0).toLocaleString('en-US')} ls from the star`))
+        d.append(make('i', '', label), make('b', '', `${g.tonnes} t of ${g.name}`), make('i', '', 'Buy'), stop(`${place(g.seller)} at ${credits(g.seller.price)}`, g.seller.system),
+          make('i', '', 'Sell'), stop(`${place(g.buyer)} at ${credits(g.buyer.price)}, ${Math.round(g.buyer.arrivalLs ?? 0).toLocaleString('en-US')} ls from the star`, g.buyer.system))
         legs.append(d)
       }
       const limit = l.limitedBy === 'cash' ? 'Your cash limits the load.' : l.limitedBy === 'market' ? 'Stock or demand limits one leg.' : 'Full hold both ways.'
@@ -62,5 +63,7 @@
   for (const b of document.querySelectorAll('[data-where]')) b.addEventListener('click', () => { state.where = b.dataset.where; for (const x of document.querySelectorAll('[data-where]')) x.setAttribute('aria-pressed', String(x === b)); load() })
   for (const b of document.querySelectorAll('[data-days]')) b.addEventListener('click', () => { state.days = Number(b.dataset.days); for (const x of document.querySelectorAll('[data-days]')) x.setAttribute('aria-pressed', String(x === b)); load() })
   el('owned').addEventListener('change', e => { state.owned = e.target.checked; load() })
+  el('change-ship').addEventListener('click', () => Desk.show('ship'))
+  Desk.views('loops'); Desk.cap(el('loops'), 6); Desk.selfRefresh(['/hauler.html', '/hauler.js', '/desk.js', '/desk.css'])
   load()
 })()

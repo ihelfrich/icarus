@@ -1,0 +1,26 @@
+/* Shared by the planning pages: a bar of views that stays at the top, larger controls, capped lists and copy buttons. */
+[hidden]{display:none!important}
+body{font-size:16px}
+.desk{flex-wrap:wrap}.wallet strong{overflow-wrap:anywhere}
+.views{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;margin:12px -14px 0;padding:8px 14px;background:#140a03f2;border-bottom:1px solid var(--amber-dim);scrollbar-width:none}.views::-webkit-scrollbar{display:none}
+.views button{font:600 15px/1 Jura,system-ui,sans-serif;letter-spacing:.04em;color:var(--amber);background:#1f0f04;border:1px solid #6b3a10;padding:0 16px;min-height:46px;white-space:nowrap;cursor:pointer;flex:none}
+.views button[aria-pressed=true]{background:var(--amber);color:var(--ink);border-color:var(--amber)}
+.view h2{margin-top:18px;font-size:14px}
+body>.status,.view>.status{font-size:17px;line-height:1.4;color:var(--pale);background:#1a0c03cc;border-left:4px solid var(--amber);padding:12px 14px;margin:12px 0}
+body>.status[data-kind=bad],.view>.status[data-kind=bad]{border-color:var(--red);color:var(--red)}
+.seg{flex-wrap:wrap}.seg button{min-height:46px;padding:0 16px;font-size:15px}.controls{align-items:center;gap:12px 18px}
+.check{font-size:15px;min-height:46px;margin:0;display:inline-flex;align-items:center;gap:8px}.check input{width:24px;height:24px;margin:0;flex:none}
+.copy{font:inherit;font-size:14px;color:var(--amber);background:#1f0f04;border:1px solid #6b3a10;min-height:40px;padding:0 14px;margin-left:8px;cursor:pointer}
+.copy.wide{margin:0;min-height:46px}
+.loop b{font-size:17px;color:var(--pale)}
+.tags span{font-size:13px;padding:3px 9px}
+.more-row{list-style:none}.more-row button{font:600 15px/1 Jura,system-ui,sans-serif;color:var(--amber);background:#1f0f04;border:1px dashed #6b3a10;width:100%;min-height:48px;cursor:pointer}
+.how{margin-top:18px;border-top:1px solid #6b3a10;padding-top:8px;font-size:14px;color:#ffd9a0;max-width:80ch}.how summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--amber)}.how p{margin:6px 0}.how .notice{opacity:1;font-size:14px;margin:6px 0}
+.flying{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:8px 0 12px}.flying .lede{margin:0}
+.ship{min-height:96px}.ship strong{font-size:18px}.ship small{font-size:13px}
+.leg span{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}.leg .copy{min-height:34px;font-size:13px;padding:0 10px}
+.syshead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0;margin-bottom:4px}
+.life li{font-size:15px}.body .where,.range{font-size:13px}
+@media(max-width:640px){.cand{grid-template-columns:1fr}.views button{min-height:48px}.leg{grid-template-columns:1fr}.leg i{margin-top:4px}}
+@media(min-width:641px){.loop{grid-template-columns:185px 1fr}}.rate strong{white-space:nowrap}@media(max-width:640px){.rate strong{white-space:normal}}
+@media(max-width:640px){.wallet strong{font-size:17px;overflow-wrap:normal}h1{font-size:20px}}

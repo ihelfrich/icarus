@@ -53,7 +53,7 @@
     for (const c of plan.candidates) {
       const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div')
       rate.append(make('strong', '', `${c.bodyCount} bod${c.bodyCount === 1 ? 'y' : 'ies'}`), make('span', '', `${c.distanceLy} ly from ${plan.anchor}`))
-      body.append(make('b', '', c.name))
+      const head = make('div', 'syshead'); head.append(make('b', '', c.name), Desk.copyButton(c.name)); body.append(head)
       const tags = make('div', 'tags')
       for (const h of c.highlights) tags.append(make('span', 'good', h))
       tags.append(make('span', '', `${c.stars} star${c.stars === 1 ? '' : 's'}, ${c.planets} planet${c.planets === 1 ? '' : 's'}`))
@@ -79,5 +79,6 @@
   }
   el('anchor-form').addEventListener('submit', e => { e.preventDefault(); load(el('anchor').value.trim()) })
   el('here').addEventListener('click', () => load(''))
+  Desk.views('where'); Desk.cap(el('candidates'), 10); Desk.selfRefresh(['/colony.html', '/colony.js', '/desk.js', '/desk.css'])
   load('')
 })()
