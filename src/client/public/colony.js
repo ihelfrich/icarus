@@ -28,7 +28,7 @@
       box.append(make('h3', '', `${d.station || 'Construction site'}${d.system ? ', ' + d.system : ''}`))
       const bar = make('progress'); bar.max = 100; bar.value = d.progressPct; bar.setAttribute('aria-label', 'Construction progress'); box.append(bar)
       box.append(make('p', 'lede', d.complete ? 'Construction is complete.' : d.failed ? 'Construction failed.' :
-        `${d.progressPct}% built. ${num(d.remainingTonnes)} of ${num(d.requiredTonnes)} tons still to deliver: ${d.plan.trips} trip${d.plan.trips === 1 ? '' : 's'} in the ${plan.ship.name}, about ${num(d.plan.cost)} credits to buy.${d.plan.unsourced ? ` ${d.plan.unsourced} good${d.plan.unsourced === 1 ? ' has' : 's have'} no known seller nearby.` : ''}`))
+        `${d.progressPct}% built. ${num(d.remainingTonnes)} of ${num(d.requiredTonnes)} tons still to deliver: ${d.plan.trips} trip${d.plan.trips === 1 ? '' : 's'} in the ${plan.ship.name}, about ${num(d.plan.cost)} credits for quoted stock.${d.plan.unsourced ? ` ${d.plan.unsourced} good${d.plan.unsourced === 1 ? ' has' : 's have'} no known seller nearby.` : ''}`))
       if (d.plan.items.length) {
         const wrap = make('div', 'wrap'), table = make('table', 'needs'), head = make('tr')
         for (const h of ['Good', 'Tons left', 'Nearest seller', 'Price']) head.append(make('th', '', h))
@@ -36,7 +36,7 @@
         for (const i of d.plan.items) {
           const tr = make('tr')
           tr.append(make('td', '', i.name), make('td', 'n', num(i.remaining)),
-            make('td', i.seller ? '' : 'warn', i.seller ? `${i.seller.station}, ${i.seller.system} · ${i.seller.distanceLy} ly${i.short ? ' · stock is short' : ''}` : 'No seller in the price book'),
+            make('td', i.seller ? '' : 'warn', i.seller ? `${i.seller.station}, ${i.seller.system} · ${i.seller.distanceLy} ly · load ${i.load} t${i.unpriced?' · '+i.unpriced+' t unpriced':''}` : 'No seller in the price book'),
             make('td', 'n', i.seller ? num(i.seller.price) : ''))
           table.append(tr)
         }

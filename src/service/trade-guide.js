@@ -5,7 +5,7 @@ const fs = require('node:fs'), path = require('node:path')
 const {commodityName} = require('./hauler')
 
 const LARGE = new Set(['anaconda', 'cutter', 'federation_corvette', 'type7', 'type9', 'type9_military', 'belugaliner', 'panthermkii'])
-const WANTED = /"event":"(Loadout|Location|FSDJump|CarrierJump|SupercruiseEntry|SupercruiseExit|DockingRequested|DockingGranted|DockingDenied|DockingCancelled|DockingTimeout|Docked|Undocked)"/
+const WANTED = /"event"\s*:\s*"(LoadGame|Loadout|Location|FSDJump|CarrierJump|SupercruiseEntry|SupercruiseExit|DockingRequested|DockingGranted|DockingDenied|DockingCancelled|DockingTimeout|Docked|Undocked)"/
 const credits = n => Math.round(n).toLocaleString('en-US')
 const label = name => { try { return commodityName(name) || name } catch { return name } }
 const DENIED = {TooLarge: 'Your ship is too large for this station\'s pads.', NoSpace: 'Every pad is taken. Wait a minute and ask again.', Distance: 'You are too far away. Get within 7.5 km and ask again.',
@@ -44,7 +44,8 @@ function readTradeState(events, {cargo = null, market = null} = {}) {
   return s
 }
 
-function tradeStep({state: s, offers = new Map(), credits: cash = 0}) {
+const {manifest,time,age}=require("./manifest")
+function tradeStep({state: s,now=Date.now(), offers = new Map(), credits: cash = 0}) {
   const notes = [], step = (kind, level, title, text, more = {}) => ({kind, level, title, text, items: [], notes, active: true, ...more})
   if (!s) return step('wait', 'idle', 'Waiting for Elite', 'Start the game and the guide follows along.', {active: false})
   const d = s.docking
@@ -52,62 +53,51 @@ function tradeStep({state: s, offers = new Map(), credits: cash = 0}) {
   if (!s.docked && d && d.state === 'denied') return step('denied', 'warn', 'Docking denied', `${DENIED[d.reason] || 'The station refused the request.'}`)
   if (!s.docked && s.near) return step('request', 'info', `Request docking at ${s.near.station}`, 'Get within 7.5 km, then open the left panel, Contacts, pick the station and choose Request Docking.')
   if (!s.ship || s.cargoCapacity == null) return step('wait', 'idle', 'Waiting for Elite', 'Start the game and the guide follows along.', {active: false})
-  const active = !!s.docked || s.cargo.length > 0
+  const active = s.cargo.length > 0
   if (s.cargoCapacity === 0) return step('nohold', 'idle', 'No cargo racks on this ship', 'Fit a cargo rack, or switch to a hauler at a shipyard. Hauler shows what each ship would earn.', {active: false})
   if (s.cargoCapacity < 64) notes.push({kind: 'info', text: `This ship carries ${s.cargoCapacity} t, so each run is small. Hauler shows what a cargo ship would earn on the same loops.`})
   notes.push({kind: 'info', text: 'Prices are player reports and can be days old. Confirm them in the market before you buy.'})
 
-  const fits = o => o.pad == null || o.pad >= s.shipPad, hereId = s.docked ? s.docked.marketId : null
+  const fits = o => o.pad >= s.shipPad && o.volume>0 && o.price>0 && (!o.updatedAt || (Date.parse(o.updatedAt)<=now+60000 && now-Date.parse(o.updatedAt)<=604800000)), hereId = s.docked ? s.docked.marketId : null
   const elsewhere = o => fits(o) && (hereId == null || o.marketId !== hereId)
   const side = (name, which) => (offers.get(name) || {})[which] || []
-  const bestBuyer = name => side(name, 'imports').filter(elsewhere).sort((a, b) => b.price - a.price)[0] || null
   const where = o => `${o.station}, ${o.system}, ${o.distanceLy} ly away`
   const myMarket = s.docked && s.market && s.market.marketId === hereId ? s.market : null
   const free = s.cargoCapacity - (s.limpets || 0) - s.cargo.reduce((t, c) => t + c.count, 0)
 
-  if (s.cargo.length) {
-    const c = s.cargo.slice().sort((a, b) => b.count - a.count)[0], buyer = bestBuyer(c.name)
-    if (!s.docked) {
-      if (!buyer) return step('nomarket', 'idle', `No buyer on record for ${c.label} nearby`, 'No station within range has reported buying it lately. Try a larger station, or sell at the next market you pass.')
-      return step('deliver', 'info', `Take the ${c.label} to ${buyer.station}`, `${buyer.system}, ${buyer.distanceLy} ly away. It pays ${credits(buyer.price)} a tonne, about ${credits(buyer.price * c.count)} for ${c.count} t.`, {copy: buyer.system})
-    }
-    const onBook = side(c.name, 'imports').find(o => o.marketId === hereId)
-    const here = myMarket ? (myMarket.items[c.name] ? myMarket.items[c.name].sell : 0) : onBook ? onBook.price : null
-    if (here == null) return step('open-market', 'info', 'Open the commodities market', `The game then records this station's prices, and the guide can tell you whether to sell the ${c.label} here.`)
-    if (!here) return buyer
-      ? step('carry', 'info', `Keep the ${c.label} for ${buyer.station}`, `This station does not buy ${c.label}. ${where(buyer)}, pays ${credits(buyer.price)} a tonne.`, {copy: buyer.system})
-      : step('nomarket', 'idle', `This station does not buy ${c.label}`, 'No other buyer is on record nearby. Sell at the next market you pass.')
-    const gain = buyer ? (buyer.price - here) * c.count : 0
-    if (buyer && buyer.price > here * 1.05 && gain >= 50000) return step('carry', 'info', `Keep the ${c.label} for ${buyer.station}`,
-      `It sells for ${credits(here)} here and ${credits(buyer.price)} at ${where(buyer)}. That is ${credits(gain)} more for ${c.count} t.`, {copy: buyer.system})
-    return step('sell', 'go', `Sell ${c.count} t of ${c.label} here`, `${credits(here)} credits a tonne, about ${credits(here * c.count)}. Nothing on record nearby pays enough more to be worth the trip.`)
-  }
-
+  if(s.cargo.length)return manifest({s,myMarket,side,elsewhere,step,now})
   if (free <= 0) return step('nohold', 'idle', 'No room in the hold', 'The hold is full of limpets. Sell or use some to make room for cargo.', {active: false})
-  const deal = (name, text, buy, stock, buyer) => { const tonnes = Math.max(0, Math.min(free, stock, buy > 0 ? Math.floor(cash / buy) : free, buyer.volume ?? free)); return {name, label: text, buy, buyer, tonnes, profit: (buyer.price - buy) * tonnes} }
+  const deal = (name, text, buy, stock, buyer) => { const tonnes = Math.max(0, Math.min(free, stock, buy > 0 ? Math.floor(cash / buy) : free, buyer.volume ?? 0)); return {name, label: text, buy, buyer, tonnes, profit: (buyer.price - buy) * tonnes} }
 
   if (s.docked) {
     const sold = myMarket ? Object.entries(myMarket.items).filter(([, i]) => i.buy > 0 && i.stock > 0).map(([name, i]) => ({name, label: i.label, buy: i.buy, stock: i.stock}))
       : [...offers.keys()].flatMap(name => side(name, 'exports').filter(o => o.marketId === hereId).map(o => ({name, label: label(name), buy: o.price, stock: o.volume})))
     if (!myMarket && !sold.length) return step('open-market', 'info', 'Open the commodities market', 'The game then records this station\'s prices, and the guide can pick the cargo that pays best from here.')
-    const deals = sold.map(x => { const buyer = bestBuyer(x.name); return buyer ? deal(x.name, x.label, x.buy, x.stock, buyer) : null }).filter(x => x && x.tonnes > 0 && x.profit > 0).sort((a, b) => b.profit - a.profit)
+    const deals=sold.flatMap(x=>side(x.name,'imports').filter(elsewhere).map(o=>deal(x.name,x.label,x.buy,x.stock,o))).filter(x=>x.tonnes>0&&x.profit>0).sort((a,b)=>b.profit/time(b.buyer,s.jumpRange)-a.profit/time(a.buyer,s.jumpRange))
     if (!deals.length) return step('leave', 'idle', 'Nothing here is worth hauling', 'No cargo sold at this station has a buyer on record nearby that pays more. Best loops on this page lists better places to load.')
     const b = deals[0]
-    return step('buy', 'go', `Buy ${b.tonnes} t of ${b.label}`, `${credits(b.buy)} a tonne here, ${credits(b.buyer.price)} at ${where(b.buyer)}. About ${credits(b.profit)} profit.`,
+    return step('buy', 'go', `Buy ${b.tonnes} t of ${b.label}`, `${credits(b.buy)} a tonne here, ${credits(b.buyer.price)} at ${where(b.buyer)}. About ${credits(b.profit)} profit. ${credits(b.profit/time(b.buyer,s.jumpRange))} CR/min est. Buyer quote ${age(b.buyer,now)}.`,
       {copy: b.buyer.system, items: deals.slice(1, 4).map(x => ({name: `${x.tonnes} t of ${x.label}`, detail: `${credits(x.profit)} profit at ${x.buyer.station}`, copy: x.buyer.system}))})
   }
 
   const jump = s.jumpRange > 0 ? s.jumpRange : 20, runs = []
   for (const name of offers.keys()) {
-    const seller = side(name, 'exports').filter(fits).sort((a, b) => a.price - b.price)[0], buyer = seller && side(name, 'imports').filter(o => fits(o) && o.marketId !== seller.marketId).sort((a, b) => b.price - a.price)[0]
-    if (!buyer) continue
-    const x = deal(name, label(name), seller.price, seller.volume ?? free, buyer)
-    if (x.tonnes > 0 && x.profit > 0) runs.push({...x, seller, score: x.profit / (5 + Math.ceil(seller.distanceLy / jump))})
+    let best=null
+    const buyers=side(name,'imports').filter(fits)
+    for(const seller of side(name,'exports').filter(fits)) for(const buyer of buyers){
+      if(seller.marketId===buyer.marketId||seller.price>=buyer.price)continue
+      const x=deal(name,label(name),seller.price,seller.volume,buyer)
+      if(!(x.profit>0))continue
+      const distanceLy=seller.coordinates&&buyer.coordinates?Math.hypot(...seller.coordinates.map((v,i)=>v-buyer.coordinates[i])):seller.distanceLy+buyer.distanceLy
+      const score=x.profit/(time(seller,jump)+time({...buyer,distanceLy},jump))
+      if(!best||score>best.score)best={...x,seller,score}
+    }
+    if(best)runs.push(best)
   }
   runs.sort((a, b) => b.score - a.score)
   if (!runs.length) return step('nomarket', 'idle', 'No trade on record near you', 'No pair of stations in range has a reported price gap. Best loops, with In the Bubble chosen, lists runs in inhabited space.', {active: false})
   const r = runs[0]
-  return step('go-buy', 'info', `Fly to ${r.seller.station}`, `${r.seller.system}, ${r.seller.distanceLy} ly away. Buy ${r.tonnes} t of ${r.label} at ${credits(r.buy)} and sell it at ${r.buyer.station} in ${r.buyer.system} for ${credits(r.buyer.price)}. About ${credits(r.profit)} profit.`,
+  return step('go-buy', 'info', `Fly to ${r.seller.station}`, `${r.seller.system}, ${r.seller.distanceLy} ly away. Buy ${r.tonnes} t of ${r.label} at ${credits(r.buy)} and sell it at ${r.buyer.station} in ${r.buyer.system} for ${credits(r.buyer.price)}. About ${credits(r.profit)} profit · ${credits(r.score)} CR/min est. Quotes ${age(r.seller,now)} and ${age(r.buyer,now)}.`,
     {copy: r.seller.system, active, items: runs.slice(1, 4).map(x => ({name: `${x.label} from ${x.seller.station}`, detail: `${credits(x.profit)} profit, ${x.seller.distanceLy} ly`, copy: x.seller.system}))})
 }
 
@@ -130,7 +120,10 @@ function createTradeReader(dir) {
       }
       events.push(...files.get(n).list)
     }
-    return readTradeState(events, {cargo: state('Cargo.json'), market: state('Market.json')})
+    const index=events.findLastIndex(e=>e.event==='LoadGame')
+    const recent=events.slice(Math.max(0,index)),start=Date.parse(recent[0]?.timestamp)
+    const fresh=name=>{const v=state(name);return Date.parse(v?.timestamp)>=start?v:null}
+    return readTradeState(recent, {cargo:fresh('Cargo.json'), market:fresh('Market.json')})
   }
 }
 
@@ -143,7 +136,7 @@ function createTradeGuide({read, store, journeyReader, walletReader = null, radi
     if (!held || held.key !== key || now() - held.at > 300000) held = {key, at: now(), offers: Array.isArray(j.position) ? store.offersByCommodity({center: j.position, radiusLy, maxAgeDays}) : new Map()}
     const wallet = walletReader ? walletReader() : null, cash = wallet && Number.isFinite(wallet.credits) ? wallet.credits : 0
     const {market, ...brief} = s || {}
-    return {system: key || null, ship: brief.ship ?? null, cargoCapacity: brief.cargoCapacity ?? null, docked: brief.docked ?? null, cargo: brief.cargo ?? [], credits: cash, radiusLy, step: tradeStep({state: s, offers: held.offers, credits: cash})}
+    return {system: key || null, ship: brief.ship ?? null, cargoCapacity: brief.cargoCapacity ?? null, docked: brief.docked ?? null, cargo: brief.cargo ?? [], credits: cash, radiusLy, step: tradeStep({state: s, now:now(),offers: held.offers, credits: cash})}
   }
 }
 

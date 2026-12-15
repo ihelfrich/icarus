@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+  />
+  <title>Where we left off · Elite Cockpit</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html {
+      background: #061117;
+      color: #edf5f1;
+      font:
+        16px/1.48 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      --mint: #77f3d2;
+      --fog: #a6bdc5;
+      --line: #28414b;
+      --gold: #ffcc83;
+      color-scheme: dark;
+    }
+    body {
+      margin: auto;
+      max-width: 1260px;
+      padding: clamp(15px, 3vw, 44px);
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0 0 0.7em;
+    }
+    h1,
+    h2 {
+      font-weight: 550;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+    }
+    h1 {
+      font-size: clamp(31px, 4vw, 52px);
+      margin-bottom: 10px;
+    }
+    h2 {
+      font-size: clamp(26px, 3vw, 38px);
+    }
+    h3 {
+      font-size: 1.16rem;
+      margin-top: 24px;
+    }
+    p {
+      color: #c3d5da;
+      max-width: 69ch;
+    }
+    strong,
+    b {
+      color: var(--mint);
+    }
+    small,
+    .meta,
+    code,
+    output {
+      font:
+        0.86rem/1.5 ui-monospace,
+        Menlo,
+        monospace;
+      color: var(--fog);
+    }
+    small {
+      display: block;
+    }
+    em {
+      font-style: normal;
+      color: var(--gold);
+    }
+    button,
+    select,
+    summary,
+    input {
+      font: inherit;
+      cursor: pointer;
+      min-height: 44px;
+    }
+    button,
+    select {
+      padding: 9px 14px;
+      border: 1px solid var(--line);
+      background: #0c202a;
+      border-radius: 5px;
+      color: inherit;
+      font-weight: 550;
+    }
+    button:hover,
+    summary:hover {
+      color: var(--mint);
+    }
+    button[aria-pressed='true'],
+    button.primary {
+      color: #08201c;
+      background: var(--mint);
+      border-color: var(--mint);
+    }
+    :focus-visible {
+      outline: 3px solid var(--gold);
+      outline-offset: 3px;
+    }
+    nav,
+    .row,
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    header {
+      justify-content: space-between;
+    }
+    nav {
+      margin: 22px 0;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(300px, 0.9fr) minmax(390px, 1.25fr);
+      gap: clamp(20px, 3.5vw, 56px);
+      align-items: start;
+    }
+    aside {
+      background: #091b25;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      max-height: 360px;
+    }
+    svg text {
+      font:
+        14px ui-monospace,
+        Menlo,
+        monospace;
+      fill: #bcd6de;
+    }
+    #stops button {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      border: none;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      text-align: left;
+      background: none;
+      color: #d5e5ed;
+      font-weight: 450;
+    }
+    #stops button[aria-pressed='true'] {
+      background: #153b41;
+      color: var(--mint);
+    }
+    #stops span {
+      margin-left: auto;
+      font:
+        0.8rem Menlo,
+        monospace;
+    }
+    #stops i {
+      font: normal 0.85rem Menlo;
+      color: var(--mint);
+    }
+    article {
+      min-width: 0;
+      padding: 8px 0;
+    }
+    .call {
+      padding: 15px 19px;
+      border-left: 3px solid var(--mint);
+      background: #10272e;
+      margin: 18px 0;
+    }
+    .call p:last-child {
+      margin: 0;
+    }
+    .call strong {
+      font-size: 1.2rem;
+      display: block;
+      margin-bottom: 5px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      margin: 12px 0 16px;
+    }
+    th,
+    td {
+      padding: 10px 6px;
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+    }
+    th {
+      color: var(--fog);
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+      padding-left: 0;
+    }
+    td:last-child {
+      padding-right: 0;
+    }
+    td button {
+      width: 100%;
+      padding: 7px;
+      min-width: 55px;
+    }
+    input {
+      width: 100%;
+      accent-color: var(--mint);
+      margin: 0;
+    }
+    label {
+      display: block;
+      margin: 15px 0 0;
+    }
+    output {
+      color: var(--mint);
+      font-size: 1rem;
+    }
+    details {
+      border-top: 1px solid var(--line);
+      margin-top: 22px;
+      padding-top: 12px;
+    }
+    summary {
+      font-weight: 550;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    summary:before {
+      content: '+';
+      color: var(--mint);
+    }
+    details[open] > summary:before {
+      content: '−';
+    }
+    details p {
+      margin: 9px 0 16px;
+    }
+    code {
+      overflow-wrap: anywhere;
+      color: var(--mint);
+    }
+    #saved {
+      margin: 15px 0;
+    }
+    #saved button {
+      font-size: 0.9rem;
+    }
+    #status {
+      color: var(--gold);
+      margin-top: 8px;
+    }
+    #chart {
+      position: relative;
+      background: radial-gradient(ellipse at 54% 48%, #13323c, transparent 70%);
+    }
+    #chart small {
+      padding: 0 14px 12px;
+    }
+    #notes {
+      max-width: 80ch;
+    }
+    #notes p {
+      max-width: 76ch;
+    }
+    @media (max-width: 800px) {
+      main {
+        display: flex;
+        flex-direction: column;
+      }
+      article {
+        order: -1;
+      }
+      article,
+      aside {
+        width: 100%;
+      }
+      nav {
+        gap: 6px;
+      }
+      nav button {
+        padding: 9px 10px;
+        font-size: 0.94rem;
+      }
+      td,
+      th {
+        font-size: 0.88rem;
+        padding: 8px 3px;
+      }
+      body {
+        padding-bottom: 40px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <h1>Where we left off</h1>
+      <small>14 Dec 2026 · Mandalay · 5 jumps · 159.8 ly</small>
+    </div>
+    <div class="row">
+      <em>Offline replay</em
+      ><button id="size" aria-label="Toggle large text">Aa +</button>
+    </div>
+  </header>
+  <nav id="nav" aria-label="Replay scenarios"></nav>
+  <main>
+    <aside>
+      <div id="chart"></div>
+      <div id="stops"></div>
+    </aside>
+    <article>
+      <div id="view" aria-live="polite"></div>
+      <div id="saved"></div>
+      <div id="status" role="status"></div>
+      <small
+        >Local preview only. Pins last until reload. No input goes to
+        Elite.</small
+      >
+    </article>
+  </main>
+  <details id="notes">
+    <summary>How this would fit into Elite Cockpit</summary>
+    <p>
+      This replay uses selected journal fields from 14 December, with times in
+      UTC. It recreates decisions from the recorded events. The examples show
+      what the source computes, without evidence of which panel was open. The
+      trade prices are invented for testing.
+    </p>
+    <p>
+      The native Swift wrapper points at the local service on port 3300.
+      Highball supplies journal and status files. Journey, Explorer, Operations
+      and Ship Systems interpret those files. Atlas and First Discovery combine
+      the flight history with external reports. The local galaxy database
+      supplies markets for Hauler, while Colony tracks construction and
+      Exobiology ranks bodies. Controls and the paired flight deck handle input
+      separately. Keep the design in these existing panels.
+    </p>
+    <h3>1. Make a surface scan change the recommendation</h3>
+    <p>
+      In <code>src/service/copilot.js</code>, keep the latest valid scan, genus
+      list and organic events by commander, system address and body ID. Compare
+      stable genus identifiers, using localized names for display. Match names
+      only within the same system when IDs are absent and the match is unique.
+      Preserve earlier evidence when a later event omits a field. Separate a
+      habitat prediction, a mapped genus, a sampled species, an analysis and a
+      sale. Reuse <code>explorer.js</code> for analysis and sale evidence. Clear
+      the display on commander changes.
+    </p>
+    <p>
+      Apply <code>exobio.js</code> habitat estimates only to unresolved signals.
+      On A 1 the single mapped genus exhausts the signal count. The Stratum
+      price must disappear immediately, even if the title stays unchanged. If
+      only one of three signals has a genus, two remain unresolved. Replaying
+      the event twice must leave the same result. If reports conflict, expose
+      the conflict and suppress the price.
+    </p>
+    <h3>2. Give the deck and Atlas one plan</h3>
+    <p>
+      Extend <code>guide.js</code> with a selected objective, a pinned body and
+      a reason. Use <code>journey.js</code> for the current route and session.
+      Keep pins in the Mac service per commander with a revision number so a
+      reconnecting iPad cannot overwrite a newer decision. Separate replay state
+      from live state. After shutdown, freeze the last observation, silence
+      advice and wait for fresh location and status before resuming. If a system
+      changed, keep the pin as a return option.
+    </p>
+    <p>
+      Let docking clearance temporarily take priority. On docking, return to the
+      selected plan. An empty hold at a station should only open a haul when
+      requested. Keep an existing route ahead of a census suggestion unless
+      discovery is selected. Offer a detour with a return point. Preserve the
+      Mac arming and paired-device rules. A pin never plots a route.
+    </p>
+    <p>
+      On the Mac, show the chosen stop on Atlas with the alternatives in its
+      detail pane. On the iPad, keep the tab still and put the reason directly
+      below the action. In <code>src/client/public/flight.js</code> update on
+      changes to text, notes, body, freshness and denial reason. Currently the
+      explanation lives in a title attribute and the change key omits it.
+      Deduplicate speech independently. Show the last update and suspend advice
+      on a failed poll. Test a change from Distance to NoSpace with the same
+      title.
+    </p>
+    <h3>3. Price the extra work</h3>
+    <p>
+      Save probes used and the efficiency target from each completed map. The
+      current <code>bodyValue</code> applies a 1.25 factor to every map. Show
+      both scenarios before completion and use the recorded outcome afterward.
+      Test equality, one over and a missing target. Separate projected
+      additional value from actual receipts. Keep time estimates editable until
+      enough comparable trips exist. The observed 13 minutes on A 1 cannot
+      estimate typical sampling time.
+    </p>
+    <p>
+      In <code>trade-guide.js</code> rank feasible quantities across all buyers
+      before selecting one. Account for demand, stock, cash, pad fit, cargo and
+      quote age. For held cargo compare total receipts for the whole manifest,
+      including residual tonnes and extra travel. With no credible demand show
+      an unpriced remainder. Apply the same check to a Colony shortage and
+      retire it only on a recorded delivery. Reuse Hauler and Colony data.
+    </p>
+    <h3>4. Test the discovery model prospectively</h3>
+    <p>
+      At review time the local copilot matched two arrivals to predictions, both
+      previously visited by its rule. <code>unseen-census.js</code> defaults to
+      a reporting rate of 0.5 below five results. Preserve the original
+      prediction timestamp, candidate set, coverage, chosen target and score
+      before departure. Reject predictions created after arrival. Evaluate on
+      later selected visits using Brier score and reliability by score band
+      against a regional base rate. Selection limits extrapolation to unvisited
+      candidates.
+    </p>
+    <p>
+      Use “missing from searched reports” for an inferred lead and “arrival star
+      untagged at scan” for a scan flag. Reserve first-discovery credit for
+      named sale evidence. An empty census with skipped regions means no leads
+      found in the coverage. Avoid announcing that every system has been
+      visited.
+    </p>
+    <h3>Verification before release</h3>
+    <p>
+      Run <code>node docs/flight-review/replay.cjs</code> in icarus against the
+      saved flight. Turn the cases above into small anonymous tests alongside
+      the existing guide tests. Compare the exported client with source, then
+      check the Mac app and a paired iPad through disconnect, stale status,
+      rejoin and a commander change. Keep the existing deck available during
+      rollout.
+    </p>
+  </details>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      num = (n) => Math.round(n).toLocaleString('en-US')
+    const stops = [
+      ['M7 Sector BW-T b17-5', 183.96875, -174.5, 1128.28125, 'Dock'],
+      ['M7 Sector VO-R d4-28', 216.34375, -143.875, 1125.90625, '2 bodies'],
+      ['M7 Sector PT-X b15-1', 184.375, -131.03125, 1091.09375, '8 probes'],
+      ['M7 Sector PT-X b15-2', 186.4375, -128.5625, 1089.65625, 'A 1'],
+      ['M7 Sector LX-K c8-1', 203.625, -151.46875, 1124.1875, 'Water'],
+      ['HD 161841', 201.09375, -157.28125, 1140.8125, '9 signals'],
+    ]
+    const bodies = [
+      ['4 a', 4041, 2.986],
+      ['4 b', 4037, 3.772],
+      ['4 c', 4031, 3.856],
+      ['4 d', 4031, 3.337],
+      ['4 f', 4020, 4.353],
+      ['4 f a', 4019, 0.865],
+      ['5 a', 4187, 0.935],
+      ['5 e', 4182, 0.984],
+      ['5 f', 4182, 0.863],
+    ]
+    let page = 5,
+      stage = 1,
+      dock = 0,
+      mode = 0,
+      chosen = '4 f',
+      pin = null,
+      large = false,
+      minutes = 6,
+      volume = 1,
+      efficient = true
+    const btn = (label, action, on = false) =>
+      `<button data-act="${action}" aria-pressed="${on}">${label}</button>`
+    const call = (head, desc) =>
+      `<div class="call"><strong>${head}</strong><p>${desc}</p></div>`
+    const table = (heads, rows) =>
+      '<table><thead><tr>' +
+      heads.map((h) => '<th>' + h + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      rows
+        .map(
+          (r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>',
+        )
+        .join('') +
+      '</tbody></table>'
+    const range = (name, v, max) =>
+      `<label for="slider">${name} <output id="val">${v}</output></label><input id="slider" type="range" min="1" max="${max}" value="${v}"><div id="calc" aria-live="polite"></div>`
+    function map() {
+      const pts = stops.map((s) => [
+        82 + (s[1] - 183) * 6.2,
+        325 - (s[2] + 175) * 6.2,
+      ])
+      const offsets = [
+        [-35, -14],
+        [15, 0],
+        [-42, 17],
+        [12, -15],
+        [14, -8],
+        [-39, 4],
+      ]
+      $('chart').innerHTML =
+        `<svg viewBox="0 0 390 360" role="img" aria-label="Actual route projected onto galactic X and Y coordinates. Select stops below."><defs><pattern id="grid" width="62" height="62" patternUnits="userSpaceOnUse"><path d="M62 0H0V62" stroke="#365562" fill="none"/></pattern></defs><path fill="url(#grid)" d="M0 0H390V360H0Z"/><polyline points="${pts.join(' ')}" fill="none" stroke="#72d5cb" stroke-width="2"/>${pts.map(([x, y], i) => `<g transform="translate(${x} ${y})">${page === i ? '<circle r="19" fill="#77f3d222" stroke="#77f3d2"/>' : ''}<circle r="5" fill="${i === page ? '#77f3d2' : '#fff'}"/><text x="${offsets[i][0]}" y="${offsets[i][1]}">0${i + 1}</text></g>`).join('')}<path d="M292 319v6h62v-6" fill="none" stroke="#a4becb"/><text x="300" y="310">10 ly</text></svg><small>Galactic X and Y · depth omitted</small>`
+      $('stops').innerHTML = stops
+        .map(([name, x, y, z, tag], i) =>
+          btn(
+            '<i>0' + (i + 1) + '</i>' + name + '<span>' + tag + '</span>',
+            'go' + i,
+            page === i,
+          ),
+        )
+        .join('')
+    }
+    function calculate() {
+      if (page === 4) {
+        const delta = (efficient ? 1547080 : 1547080 / 1.25) - 285615
+        $('val').textContent = minutes + ' min'
+        $('calc').innerHTML = call(
+          '+' + num(delta) + ' CR for mapping',
+          'About ' +
+            num(delta / minutes) +
+            ' CR per extra minute. Scan alone is estimated at 285,615 CR. At a sample hurdle of 10 million CR per hour, spend up to ' +
+            ((delta * 60) / 1e7).toFixed(1) +
+            ' minutes on the detour. Travel and mapping time are adjustable.',
+        )
+      } else if (page === 6) {
+        $('val').textContent = volume + ' t'
+        $('calc').innerHTML =
+          table(
+            ['Buyer', 'CR per t', 'Quoted fill', 'Receipts'],
+            [
+              ['A', '60,000', volume + ' t', num(volume * 60000)],
+              ['B', '57,000', '12 t', '684,000'],
+            ],
+          ) +
+          call(
+            volume === 12
+              ? 'Choose A for 36,000 CR more'
+              : 'Choose B for a single stop',
+            volume === 12
+              ? 'Both quotes cover the hold.'
+              : 'A leaves ' +
+                  (12 - volume) +
+                  ' t without a quoted buyer. B covers all 12 t. Check the market on arrival.',
+          )
+      }
+    }
+    function render() {
+      const focus = document.activeElement?.dataset.act
+      $('nav').innerHTML = [
+        [5, 'Resume'],
+        [3, 'Surface scan'],
+        [4, 'Return trip'],
+        [0, 'Docking'],
+        [6, 'Trade test'],
+        [7, 'Startup'],
+      ]
+        .map(([i, n]) => btn(n, 'go' + i, page === i))
+        .join('')
+      map()
+      let v = ''
+      if (page === 5) {
+        const list = bodies
+          .slice()
+          .sort((a, b) =>
+            mode
+              ? a[2] - b[2]
+              : Number(b[0] === '4 f') - Number(a[0] === '4 f') || a[1] - b[1],
+          )
+        const b = bodies.find((x) => x[0] === chosen)
+        v =
+          '<h2>HD 161841</h2><p>All 28 bodies resolved. Nine have one biological signal each. The journal ends here at 09:51:47 UTC.</p><div class="row">' +
+          btn('Check atmosphere', 'mode0', !mode) +
+          btn('Lowest gravity', 'mode1', !!mode) +
+          '</div>'
+        v += call(
+          'Inspect ' + chosen + ' · ' + (b[2] / 9.80665).toFixed(2) + ' g',
+          chosen === '4 f'
+            ? 'Of the nine bodies with signals, only 4 f has a recorded atmosphere. It has a thin sulfur dioxide atmosphere. Prior footfall is recorded. Map it to narrow the search. Species and payout remain unknown.'
+            : 'No atmosphere recorded. The scan showed no prior footfall. A biological signal alone cannot identify a species or guarantee first footfall.',
+        )
+        v +=
+          '<div class="row"><button class="primary" data-act="pin">Pin ' +
+          chosen +
+          '</button>' +
+          btn('Compare water world', 'go4') +
+          '</div>'
+        v += table(
+          ['Body', 'Arrival ls', 'Gravity', 'Air'],
+          list.map(([id, ls, g]) => [
+            btn(id, 'body' + id, chosen === id),
+            num(ls),
+            (g / 9.80665).toFixed(2) + ' g',
+            id === '4 f' ? 'Thin SO₂' : 'None',
+          ]),
+        )
+        v +=
+          '<small>Arrival distance is measured from the arrival point. Your present distance is unknown. Sorting changes the shortlist, never the ship.</small>'
+      } else if (page === 3) {
+        v =
+          '<h2>What changed on A 1?</h2><p>M7 Sector PT-X b15-2 · 57 ls from arrival</p><div class="row">' +
+          ['System scan', 'Surface map', 'Touchdown']
+            .map((n, i) => btn(n, 'stage' + i, i === stage))
+            .join('') +
+          '</div>'
+        v += [
+          call(
+            '09:04 · Identify the signal',
+            'One biological signal on a terraformable body. The habitat model suggests Stratum among several possibilities. Map A 1 before deciding whether to land.',
+          ),
+          call(
+            '09:09 · Bacterium identified',
+            'The surface scanner resolved the only signal to genus. Drop the Stratum estimate. Species, sampling progress and payout remain unknown.',
+          ),
+          call(
+            '09:20 · Check for Bacterium',
+            'Touchdown recorded. There is no organic scan in this journal before liftoff at 09:33:09. Keep the target available without claiming a sample or a sale.',
+          ),
+        ][stage]
+        v +=
+          '<p><em>Existing guide in replay</em></p><p>“This system is done” with a 19,010,800 CR biological estimate in the notes. The same estimate survives the surface map and touchdown.</p><p>The old estimate comes from the habitat model. At 09:09:16 the journal supplies stronger evidence in <code>SAASignalsFound.Genuses</code>.</p><div class="row">' +
+          btn('Pin A 1', 'pin') +
+          btn('See probe results', 'go2') +
+          '</div>'
+      } else if (page === 4) {
+        v =
+          '<h2>Return for the water world?</h2><p>M7 Sector LX-K c8-1 · Body 1 · 265 ls from arrival</p><p>You left 37 seconds after the full survey. The journal shows a terraformable water world with prior mapping and no personal map completion in that visit.</p><p>From HD 161841 the system is 17.79 ly away in a straight line. Check range and plot in Elite.</p><div class="row">' +
+          btn('Meet probe target', 'eff1', efficient) +
+          btn('Miss target', 'eff0', !efficient) +
+          '</div>' +
+          range('Extra time including travel', minutes, 30) +
+          '<div class="row">' +
+          btn('Pin return', 'pin') +
+          btn('Copy system', 'copy') +
+          '</div><p id="manual"></p><small>Uses the local copilot formula. The second scenario removes its 1.25 efficiency multiplier. Estimates exclude any later adjustments at sale.</small>'
+      } else if (page === 2) {
+        v =
+          '<h2>One probe over, twice</h2><p>Your two recorded maps both came within one probe of the efficiency target. Show this feedback immediately after each map.</p>' +
+          table(
+            ['Body', 'Used', 'Target', 'Over'],
+            [
+              ['PT-X b15-1 · 1', 8, 7, '+1'],
+              ['PT-X b15-2 · A 1', 7, 6, '+1'],
+            ],
+          ) +
+          call(
+            'Keep the next target visible',
+            'Read the target from Elite during mapping. On completion, compare the reported counts and correct the value estimate. The journal records the outcome without explaining where the probes landed.',
+          ) +
+          '<p>The first system had two of nine bodies in the copilot at map completion. Keep the seven unresolved bodies available as a separate return option.</p>' +
+          btn('Compare mapping value', 'go4')
+      } else if (page === 1) {
+        v =
+          '<h2>M7 Sector VO-R d4-28</h2><p>At 08:50:07 both bodies were resolved. No biological signal or high-value map appeared in the replay.</p>' +
+          call(
+            'Continue the planned trip',
+            'No local follow-up surfaced here. The next recorded jump was to M7 Sector PT-X b15-1. A new discovery suggestion should leave a plotted route intact.',
+          ) +
+          '<p>The saved finder matches two predictions to arrival stars. Both showed prior discovery. That sample is too small to calibrate the odds you see.</p>' +
+          btn('Next stop', 'go2')
+      } else if (page === 0) {
+        v =
+          '<h2>Barnard Survey</h2><p>M7 Sector BW-T b17-5 · Docking replay</p><div class="row">' +
+          ['Denied', 'Cleared', 'Docked']
+            .map((n, i) => btn(n, 'dock' + i, dock === i))
+            .join('') +
+          '</div>' +
+          [
+            call(
+              '06:57:31 · Move closer',
+              'Denied for distance. Get within 7.5 km, then use Contacts to request docking again. Current range is unavailable.',
+            ),
+            call(
+              '07:05:12 · Pad 7',
+              'Clearance recorded. Keep the pad number visible until docking, cancellation or timeout.',
+            ),
+            call(
+              '07:06:36 · Docked',
+              'Clear the pad reminder. Resume the selected exploration plan. Open Hauler only if a haul is active or requested.',
+            ),
+          ][dock] +
+          '<p>The existing guide already knows the reason. The flight deck shows “Docking denied” and puts the explanation in a hover tooltip. Show the reason on the touch screen itself.</p><p>7 min 41 s elapsed from denial to clearance. The journal does not tell us why.</p>' +
+          btn('Try the loaded hold', 'go6')
+      } else if (page === 7) {
+        v =
+          '<h2>Is the cockpit ready?</h2>' +
+          call(
+            'Last flight ended at 09:51:47 UTC',
+            'The local service answered after shutdown. Keep the replay available and wait for a new commander, location and current status before giving flight advice.',
+          ) +
+          '<h3>Where Elite wrote its files</h3><p>The two Highball bottles share the same saved flight history. The settings are separate. These observations describe the December 14 snapshot.</p>' +
+          table(
+            ['Data', 'Source'],
+            [
+              ['Journal', 'play · shared'],
+              ['Latest options', 'z Elite Dangerous'],
+              ['Route', 'No saved legs'],
+              ['Profile', 'Low · unmeasured'],
+            ],
+          ) +
+          '<p>The stored diagnostic profile alone cannot establish current resolution or frame rate. Confirm the active options folder before changing bindings or graphics.</p><h3>On the next launch</h3><p>Watch for LoadGame, then Location and a current status file. If only the service responds, retain the last stop with its time. If the journal advances but status stalls, keep the route and dim stale instruments. If the tablet disconnects, keep pins on the Mac and restore them after pairing.</p>' +
+          btn('Return to HD 161841', 'go5')
+      } else {
+        v =
+          '<h2>Who will buy all 12 tonnes?</h2><p>Simulated gold shipment using the Mandalay’s recorded hold capacity. Both ports are 10 ly away with equal travel time. Assume one stop and unchanged quotes.</p>' +
+          range('Buyer A’s reported demand', volume, 12) +
+          '<p>At one tonne of demand, the existing guide projects 720,000 CR for the full load at A. Only 60,000 CR is covered by that quote. These figures are gross receipts. Acquisition costs are excluded.</p>'
+      }
+      $('view').innerHTML = v
+      if ($('slider')) {
+        $('slider').oninput = (e) => {
+          if (page === 4) minutes = +e.target.value
+          else volume = +e.target.value
+          calculate()
+        }
+        calculate()
+      }
+      $('saved').innerHTML = pin
+        ? '<div class="row">' +
+          btn('Pinned · ' + pin.name, 'back') +
+          btn('Clear', 'clear') +
+          '</div>'
+        : ''
+      $('status').textContent = ''
+      if (focus)
+        document
+          .querySelector('[data-act="' + focus + '"]')
+          ?.focus({ preventScroll: true })
+    }
+    document.addEventListener('click', async (e) => {
+      const button = e.target.closest('button')
+      if (!button) return
+      const a = button.dataset.act
+      if (button.id === 'size') {
+        large = !large
+        document.documentElement.style.fontSize = large ? '19px' : '16px'
+        button.textContent = large ? 'Aa −' : 'Aa +'
+        return
+      }
+      if (!a) return
+      if (a.startsWith('go')) page = +a.slice(2)
+      if (a.startsWith('mode')) {
+        mode = +a.slice(4)
+        chosen = mode
+          ? bodies.reduce((a, b) => (a[2] < b[2] ? a : b))[0]
+          : '4 f'
+      }
+      if (a.startsWith('body')) chosen = a.slice(4)
+      if (a.startsWith('stage')) stage = +a.slice(5)
+      if (a.startsWith('dock')) dock = +a.slice(4)
+      if (a.startsWith('eff')) efficient = !!+a.slice(3)
+      if (a === 'pin')
+        pin = {
+          page,
+          chosen,
+          name:
+            stops[page][0] +
+            ' ' +
+            (page === 5 ? chosen : page === 3 ? 'A 1' : '1'),
+        }
+      if (a === 'clear') pin = null
+      if (a === 'back') {
+        page = pin.page
+        chosen = pin.chosen
+      }
+      if (a === 'copy') {
+        try {
+          await navigator.clipboard.writeText(stops[4][0])
+          $('status').textContent = 'System copied'
+        } catch {
+          $('status').textContent = 'Select and copy M7 Sector LX-K c8-1'
+        }
+        return
+      }
+      render()
+      if (a === 'pin') $('saved').scrollIntoView({ block: 'nearest' })
+      if ((a.startsWith('go') || a === 'back') && innerWidth <= 800)
+        $('nav').scrollIntoView()
+    })
+    render()
+    if (location.hash === '#notes') $('notes').open = true
+  </script>
+</html>

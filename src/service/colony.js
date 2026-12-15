@@ -102,9 +102,9 @@ function haulPlan(depot, {cargo, pad = 3, offersFor, radiusLy = 150, maxAgeDays 
   const items = []
   for (const r of depot.resources.filter(r => r.remaining > 0)) {
     const offers = depot.position ? offersFor({commodity: r.id, side: 'exports', center: depot.position, radiusLy, maxAgeDays}) : []
-    const fits = offers.filter(o => o.pad >= pad), full = fits.filter(o => o.volume >= Math.min(r.remaining, cargo))
+    const fits = offers.filter(o => o.pad >= pad && o.volume > 0 && o.price > 0), full = fits.filter(o => o.volume >= Math.min(r.remaining, cargo))
     const seller = (full.length ? full : fits).slice().sort((a, b) => a.distanceLy - b.distanceLy)[0] || null
-    items.push({id: r.id, name: r.name, remaining: r.remaining, payment: r.payment, seller, short: !!seller && !full.length, cost: seller ? seller.price * r.remaining : null})
+    items.push({id: r.id, name: r.name, remaining: r.remaining, payment: r.payment, seller, short: !!seller && !full.length, load:seller?Math.min(cargo,r.remaining,seller.volume):0,unpriced:seller?Math.max(0,r.remaining-seller.volume):r.remaining,cost: seller ? seller.price * Math.min(seller.volume,r.remaining) : null})
   }
   items.sort((a, b) => b.remaining - a.remaining)
   return {items, trips: Math.ceil(depot.remainingTonnes / Math.max(1, cargo)), cost: items.reduce((a, i) => a + (i.cost || 0), 0), unsourced: items.filter(i => !i.seller).length}

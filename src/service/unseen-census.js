@@ -32,7 +32,7 @@ function estimateReportRate(samples) {
   return Math.round(best * 100) / 100
 }
 
-function createCensus({fetchImpl = fetch, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), reportRate = () => 0.5, onPredictions = () => {}, visited = () => []} = {}) {
+function createCensus({fetchImpl = fetch, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), reportRate = () => 0.5, onPredictions = () => {}, owner=()=>null, visited = () => []} = {}) {
   const cache = new Map()
   async function spanshAll(position, radiusLy) {
     const all = []
@@ -60,7 +60,7 @@ function createCensus({fetchImpl = fetch, now = () => Date.now(), sleep = ms => 
   }
   return async function census({system, position, jumpRange = null, radiusLy = 100}) {
     if (!system || !Array.isArray(position)) throw fail(409, 'No recorded position. Start Elite so the cockpit knows where you are.')
-    const key = [String(system).toLowerCase(), radiusLy, Math.round(jumpRange || 0)].join('|'), hit = cache.get(key)
+    const commander=owner(),key = [commander,String(system).toLowerCase(), radiusLy, Math.round(jumpRange || 0)].join('|'), hit = cache.get(key)
     if (hit && now() - hit.at < 3600000) return hit.data
     const [fromSpansh, fromEdsm] = await Promise.all([spanshAll(position, radiusLy), edsmAll(position, radiusLy)])
     const seen = new Set(), cubes = new Map()
@@ -106,11 +106,15 @@ function createCensus({fetchImpl = fetch, now = () => Date.now(), sleep = ms => 
     // Numbers above the highest known one may exist too. Nothing proves them, so they are offered as long shots.
     const longShots = whole.slice().sort((a, b) => MASS.indexOf(b.mass) - MASS.indexOf(a.mass) || a.toCenter - b.toCenter).slice(0, 24)
       .map(c => ({names: c.aliases.map(a => a + (c.highest + 1)), mass: c.mass, stars: STARS[c.mass], known: c.indices.size, nearestLy: c.nearestLy, farthestLy: c.farthestLy, reach: c.reach}))
-    try { onPredictions(stops.flatMap(s => s.cube.aliases.map(a => ({name: a + s.index, known: Math.round(s.cube.knownShare * 100) / 100})))) } catch {}
     const inWhole = whole.reduce((n, c) => n + c.indices.size, 0)
     const data = {system, radiusLy, jumpRange, known: seen.size, cubes: whole.length, skippedCubes, unseen: stops.length, alreadyVisited, certainOneJump: run.filter(s => s.reach === 'certain').length, reportRate: rate, expectedUntouched: Math.round(10 * stops.reduce((n, s) => n + s.cube.odds, 0)) / 10,
       shareUnseen: inWhole + stops.length ? Math.round(1000 * stops.length / (inWhole + stops.length)) / 10 : 0, byMass, run, longShots, checkedAt: new Date(now()).toISOString(),
-      notice: 'Every name in the run is a number the game must have used, because a higher number in the same cube is already known. Neither EDSM nor Spansh holds it. A commander flying without a companion tool leaves no record, so each stop shows the chance it is truly untouched: low where nearly every system around it is on record, high where few are. Long shots are the next number after the highest known one: they exist only if the cube holds more systems than anyone has reported.'}
+      notice: 'Names are inferred from gaps in searched reports. Coverage can be incomplete. Model odds estimate an untagged arrival star. Long shots may not exist.'}
+    if(commander===owner())try {
+      const scores=Object.create(null)
+      const list=stops.flatMap(s=>s.cube.aliases.map(a=>{const name=a+s.index;scores[name]=s.cube.odds;return {name,known:Math.round(s.cube.knownShare*100)/100}}))
+      onPredictions(list,{owner:commander,scores,at:data.checkedAt,baseline:untouchedOdds(inWhole/Math.max(1,inWhole+stops.length),rate),coverage:{system,radiusLy,cubes:whole.length,skippedCubes,known:seen.size,unseen:stops.length}})
+    }catch{data.forecastError='Unable to save predictions'}
     cache.set(key, {at: now(), data}); if (cache.size > 12) cache.delete(cache.keys().next().value)
     return data
   }

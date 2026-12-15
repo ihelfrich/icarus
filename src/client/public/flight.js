@@ -25,7 +25,7 @@
     for (const b of el('tabs').children) b.setAttribute('aria-current', String(b.dataset.tab === name))
   }
   for (const b of el('tabs').children) b.addEventListener('click', () => showTab(b.dataset.tab))
-  showTab(['fly', 'jump', 'menus', 'ship', 'target'].includes(localStorage.getItem('deck.tab')) ? localStorage.getItem('deck.tab') : 'fly')
+  showTab(['fly', 'jump', 'menus', 'ship', 'target','dock'].includes(localStorage.getItem('deck.tab')) ? localStorage.getItem('deck.tab') : 'fly')
   // The gateway forgets a device when the touch panel restarts on the Mac.
   let unpaired = false
   const lostPairing = r => { unpaired = r.status === 401; return unpaired }
@@ -139,7 +139,7 @@
     } catch {}
   }
   // ---- flight instruments: what the game's own files say, turned into one line of advice ----
-  let voice = localStorage.getItem('deck.voice') === 'on', spokenKey = '', spokenAt = 0
+  let guidanceLive=false;let voice = localStorage.getItem('deck.voice') === 'on', spokenKey = '', spokenAt = 0
   const voiceButton = el('voice')
   function showVoice() { voiceButton.setAttribute('aria-pressed', String(voice)); voiceButton.textContent = voice ? 'Voice on' : 'Voice off' }
   function speak(text) {
@@ -156,10 +156,17 @@
     let d
     try { const r = await fetch(`${base}/flight/instruments`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); if (lostPairing(r)) throw Error(PAIR); d = await r.json(); if (!r.ok) throw Error(d.error) }
     catch { el('coach').dataset.level = unpaired ? 'danger' : 'idle'; el('c-title').textContent = unpaired ? 'Pairing ended' : 'No instruments'; el('c-text').textContent = unpaired ? 'Scan the QR code on the Mac again.' : 'The Mac is not answering.'; return }
+    el('coach').style.opacity=guidanceLive?'1':'.58'
+    if(!guidanceLive){
+      el('c-title').textContent='Last instruments'
+      el('c-text').textContent='Waiting for a fresh game status.'
+      el('c-chips').replaceChildren()
+      return
+    }
     const a = d.advice, f = d.flags
     el('coach').dataset.level = a.level; el('c-title').textContent = a.title; el('c-text').textContent = a.text; document.body.dataset.advice = a.key
     // A new piece of advice is spoken once; danger repeats until it clears.
-    if (a.say && (a.key !== spokenKey || (a.level === 'danger' && Date.now() - spokenAt > 6000))) { speak(a.say); spokenAt = Date.now() }
+    if (guidanceLive && a.say && (a.key !== spokenKey || (a.level === 'danger' && Date.now() - spokenAt > 6000))) { speak(a.say); spokenAt = Date.now() }
     spokenKey = a.key
     const star = d.incoming || d.star, disc = el('c-disc')
     disc.dataset.lit = String(!!star); disc.dataset.fuel = String(star ? star.scoopable !== false : true)
@@ -240,30 +247,31 @@
   addEventListener('pointerdown', stayAwake, {once: true}); document.addEventListener('visibilitychange', stayAwake)
 
   // The discovery guide: the one best next step from the journal and the unseen census. It only advises.
-  let guideKey = '', guideSystem = null
-  async function guide() {
-    const get = async name => { try { const r = await fetch(`${base}/${name}`, {cache: 'no-store', signal: AbortSignal.timeout(3000)}); return r.ok ? await r.json() : null } catch { return null } }
-    const [found, trade] = await Promise.all([get('guide'), get('trade-guide')])
-    // A docking or a haul under way outranks exploring advice.
-    const trading = !!(trade && trade.step && trade.step.active), g = trading ? trade : found; if (!g) return
-    const s = g.step, key = JSON.stringify([trading, g.system, s.kind, s.title, s.level, s.copy]); if (key === guideKey) return; guideKey = key
-    el('guide').dataset.level = s.level
-    // The Dock tab lights up while a landing is under way. The tab never changes under your finger.
-    el('tabs').querySelector('[data-tab=dock]').dataset.hint = String(trading && ['request', 'land', 'denied'].includes(s.kind))
-    if (trading) el('g-eyebrow').textContent = s.kind === 'land' ? 'Cleared to dock' : s.kind === 'denied' ? 'Docking' : 'Trade · do this next'
-    else el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system · do this next' : s.kind === 'wait' ? 'Guide' : `Do this next${g.unseen != null ? ` · ${g.unseen} unseen systems nearby` : ''}`
-    el('g-title').textContent = s.title; el('g-title').title = s.text
-    const b = el('g-copy'); b.hidden = !s.copy; b.dataset.name = s.copy || ''; b.textContent = local ? 'Copy name' : 'Copy to Mac'
-    const arrived = g.system !== guideSystem; guideSystem = g.system
-    if (s.kind !== 'wait' && s.kind !== 'survey') speak(`${arrived && s.level === 'untouched' ? 'Untouched system. ' : ''}${s.title}.`)
-  }
+  let guideKey='',lastSpeech=''
+  window.addEventListener('expedition-state',({detail:g})=>{
+    guidanceLive=!!g?.health.live
+    const s=g?.step||{kind:'wait',level:'idle',title:'Guidance paused',text:'Reconnect to the Mac.'}
+    const key=JSON.stringify([g?.system,s,g?.health.reason,g?.plan.revision])
+    if(key===guideKey)return
+    guideKey=key
+    el('guide').dataset.level=s.level
+    el('g-reason').textContent=s.text
+    el('tabs').querySelector('[data-tab=dock]').dataset.hint=String(['request','land','denied'].includes(s.kind))
+    el('g-eyebrow').textContent=g?.plan.objective||'Offline'
+    el('g-title').textContent=s.title
+    const b=el('g-copy'); b.hidden=!s.copy;b.dataset.name=s.copy||'';b.textContent=local?'Copy name':'Copy to Mac'
+    const phrase=s.title+(s.kind==='denied'?' · '+s.text:'')
+    if(guidanceLive && !['wait','survey'].includes(s.kind)&&phrase!==lastSpeech)speak(phrase)
+    lastSpeech=guidanceLive?phrase:''
+    if(!guidanceLive&&voice&&'speechSynthesis' in window)speechSynthesis.cancel()
+  })
   el('g-copy').addEventListener('click', async () => {
     const b = el('g-copy'), text = b.dataset.name; if (!text) return
     let ok = false
     try { const r = await fetch(`${base}/clipboard`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})}); ok = r.ok } catch {}
     b.textContent = ok ? 'On the Mac clipboard' : 'Copy failed'; setTimeout(() => { b.textContent = local ? 'Copy name' : 'Copy to Mac' }, 1800)
   })
-  guide(); setInterval(() => { if (!document.hidden) guide() }, 3000)
+
 
   // A phone keeps this page open for days. When a newer build is served, load it, but never while a key is held.
   let build = null

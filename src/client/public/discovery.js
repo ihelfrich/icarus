@@ -104,27 +104,30 @@
     const key = JSON.stringify(s); if (key === liveKey) return; liveKey = key
     const status = el('live-status')
     if (!s.system) { status.textContent = 'No system recorded yet. Start Elite and the copilot follows along.'; return }
-    const verdict = s.verdict === 'untouched' ? 'Nobody has been here. Everything you scan is a first discovery.' : s.verdict === 'visited' ? 'Someone discovered this system before you.' : 'Arrival star not scanned yet.'
+    const verdict = s.verdict === 'untouched' ? 'Arrival star untagged at scan. Confirm each candidate at sale.' : s.verdict === 'visited' ? 'Arrival star previously tagged.' : 'Arrival star not scanned yet.'
     const scans = s.bodyCount == null ? 'Fire the discovery scanner to count the bodies.' : s.remaining ? `${s.remaining} of ${s.bodyCount} bodies still to resolve in the full spectrum scanner.` : `All ${s.bodyCount} bodies scanned.`
     status.textContent = `${s.system}. ${verdict} ${scans}`; status.dataset.kind = s.verdict === 'untouched' ? 'good' : ''
     const box = (value, label) => { const d = make('div', 'box'); d.append(make('strong', '', value), make('span', '', label)); return d }
     el('live-tally').replaceChildren(
       box(credits(s.carrying.value), `unsold data, ${s.carrying.bodies} bodies in ${s.carrying.systems} systems`),
-      box(String(s.carrying.firsts), 'first discoveries not yet sold'),
-      box(`${s.record.untouched} of ${s.record.tested}`, 'predicted systems that were untouched'),
+      box(String(s.carrying.firsts), 'scan-time candidates'),
+      box(`${s.record.untouched} of ${s.record.tested}`, 'forecast visits with an untagged arrival star'),
       box(s.next ? s.next.name : 'None', s.next ? `next target, ${s.next.starClass || '?'} star${s.next.jumpsLeft ? `, ${jumps(s.next.jumpsLeft)}` : ''}` : 'next target'))
     if (s.next) el('live-tally').lastElementChild.append(copyButton(s.next.name))
     el('from').textContent = s.system
     const todo = s.bodies.filter(b => b.worthMapping || b.bio || b.footfallOpen || !b.isStar)
     el('live-bodies').replaceChildren(...(todo.length ? todo : s.bodies).slice(0, 40).map(b => {
       const li = make('li', 'loop cand'), rate = make('div', 'rate'), body = make('div'), head = make('div'), tags = make('div', 'tags')
-      rate.append(make('strong', '', credits(b.mapped || !b.mapValue ? b.value : b.mapValue)), make('span', '', b.isStar ? 'scanned' : b.mapped ? 'mapped' : 'if mapped'))
+      rate.append(make('strong', '', credits(b.mapValue??b.value)), make('span', '', b.isStar ? 'scanned' : b.mapped ? 'mapped' : 'if mapped'))
       head.append(make('b', '', b.name)); body.append(head)
       tags.append(make('span', '', b.kind + (b.terraformable ? ', terraformable' : '')))
-      if (b.first) tags.append(make('span', 'good', 'First discovery'))
+      if (b.first) tags.append(make('span', 'good', 'Discovery candidate'))
       if (b.worthMapping) tags.append(make('span', 'good', 'Worth mapping'))
       if (b.bio) tags.append(make('span', 'good', `${b.bio} biological signal${b.bio === 1 ? '' : 's'}${b.bioValue ? `, about ${credits(b.bioValue)}` : ''}`))
-      if (b.footfallOpen) tags.append(make('span', 'good', 'First footfall open'))
+      if(b.genera.length)tags.append(make('span','good',b.genera.join(', ')))
+      if(b.conflict)tags.append(make('span','low','Check conflicting signals'))
+      if(b.probes)tags.append(make('span','',b.probes.used+' probes · target '+(b.probes.target??'?')))
+      if (b.footfallOpen) tags.append(make('span', 'good', 'No prior footfall at scan'))
       else if (b.landable) tags.append(make('span', '', 'Landable'))
       if (!b.isStar) tags.append(make('span', '', `${b.arrivalLs.toLocaleString('en-US')} ls`))
       for (const g of b.species) tags.append(make('span', '', `${g.genus} ${credits(g.value)}`))
@@ -208,7 +211,7 @@
   el('odds-first').addEventListener('change', gaps)
 
   // The guide: one best next step, read from the journal and the unseen census. It advises and never flies.
-  let guideKey = '', guideVoice = false, guideSystem = null
+  let guideKey = '', guideVoice = false, lastSpoken = ''
   try { guideVoice = localStorage.getItem('discovery-voice') === 'on' } catch {}
   function speak(text) { if (!guideVoice || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u) }
   function showVoice() { const b = el('g-voice'); b.textContent = guideVoice ? 'Voice on' : 'Voice off'; b.setAttribute('aria-pressed', String(guideVoice)) }
@@ -218,18 +221,17 @@
     const s = g.step, key = JSON.stringify([g.system, s]); if (key === guideKey) return
     guideKey = key
     const box = el('guide'); box.dataset.level = s.level; box.dataset.kind = s.kind
-    el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untouched system. Nobody on record has been here.' : s.kind === 'wait' ? 'Guide' : 'Do this next'
+    el('g-eyebrow').textContent = s.level === 'untouched' ? 'Untagged arrival star at scan' : s.kind === 'wait' ? 'Guide' : 'Do this next'
     el('g-title').textContent = s.title; el('g-text').textContent = s.text
     const copy = el('g-copy'); copy.hidden = !s.copy
     if (s.copy) { const fresh = wireCopy(make('button', 'copy big', 'Copy name'), s.copy, 'Copy name'); fresh.id = 'g-copy'; copy.replaceWith(fresh) }
     el('g-items').replaceChildren(...s.items.map(i => { const li = make('li'); li.append(make('b', '', i.name), make('span', '', i.detail)); if (i.copy) li.append(copyButton(i.copy)); return li }))
     el('g-items-head').hidden = !s.items.length; el('g-items-head').textContent = s.kind === 'map' ? 'Worth mapping here' : 'Or try'
     el('g-notes').replaceChildren(...s.notes.map(n => make('li', n.kind, n.text)))
-    const arrived = g.system !== guideSystem; guideSystem = g.system
-    if (s.kind !== 'wait' && s.kind !== 'survey') speak(`${arrived && s.level === 'untouched' ? 'Untouched system. ' : ''}${s.title}.`)
+    if (g.health?.live && s.kind !== 'wait' && s.kind !== 'survey'&&s.title!==lastSpoken) speak(s.title);lastSpoken=s.title
   }
   async function pollGuide() {
-    try { const r = await fetch(`${base}/guide`, {cache: 'no-store'}); if (r.ok) drawGuide(await r.json()) } catch {}
+    try {const r=await fetch(base+'/guide',{cache:'no-store',signal:AbortSignal.timeout(4500)});if(!r.ok)throw Error();drawGuide(await r.json())} catch {drawGuide({step:{kind:'wait',level:'idle',title:'Guidance paused',text:'Reconnect to the Mac.',items:[],notes:[]}})}
   }
   pollGuide(); setInterval(() => { if (!document.hidden) pollGuide() }, 3000)
 

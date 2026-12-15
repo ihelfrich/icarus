@@ -9,12 +9,14 @@ function notes(s) {
   const out = []
   for (const b of s.bodies.filter(b => b.landable && (b.bio > 0 || b.footfallOpen)).sort((a, b) => b.bioValue - a.bioValue).slice(0, 3)) {
     const parts = []
-    if (b.bio) parts.push(plural(b.bio, 'biological signal') + (b.bioValue ? `, about ${credits(b.bioValue)} credits` : ''))
-    if (b.footfallOpen) parts.push('first footfall is open')
+    if(b.conflict)parts.push('conflicting biological reports')
+    else if (b.genera?.length)parts.push(b.genera.join(', ')+(b.unresolved?' · '+b.unresolved+' unresolved':''))
+    else if (b.bio) parts.push(plural(b.bio, 'biological signal') + (b.bioValue ? `, habitat estimate ${credits(b.bioValue)} CR` : ''))
+    if (b.footfallOpen) parts.push('no prior footfall at scan')
     out.push({kind: 'land', text: `${short(s.system, b.name)}: ${parts.join(', ')}.`})
   }
   const c = s.carrying
-  if (c && (c.firsts > 0 || c.value >= 5e6)) out.push({kind: 'warn', text: `You are carrying ${credits(c.value)} credits of unsold data${c.firsts ? `, including ${plural(c.firsts, 'first discovery', 'first discoveries')}` : ''}. Sell it at a station before you risk the ship.`})
+  if (c && (c.firsts > 0 || c.value >= 5e6)) out.push({kind: 'warn', text: `You are carrying ${credits(c.value)} credits of unsold data${c.firsts ? `, including ${plural(c.firsts, 'first discovery candidate', 'first discoveries pending confirmation')}` : ''}. Sell it at a station before you risk the ship.`})
   return out
 }
 
@@ -22,25 +24,25 @@ function nextStep({copilot: s, census = null, pending = false}) {
   if (!s || !s.system) return {kind: 'wait', level: 'idle', title: 'Waiting for Elite', text: 'Start the game and the guide follows along.', items: [], notes: []}
   const untouched = s.verdict === 'untouched', level = untouched ? 'untouched' : 'info', extra = notes(s)
   const step = (kind, title, text, more = {}) => ({kind, level, title, text, items: [], notes: extra, ...more})
-  if (s.bodyCount == null) return step('honk', 'Fire the discovery scanner', untouched ? 'Nobody has been here. The scan counts the bodies, and every one you resolve is a first discovery.' : 'The scan counts the bodies in this system and shows what is left to find.')
+  if (s.bodyCount == null) return step('honk', 'Fire the discovery scanner', untouched ? 'Arrival star untagged at scan. Check each body for discovery candidates.' : 'The scan counts the bodies in this system and shows what is left to find.')
   if (s.remaining > 0) return step('scan', `Resolve ${plural(s.remaining, 'body', 'bodies')} in the system scanner`,
-    untouched ? `Nobody has been here. Each of the ${s.bodyCount} bodies you scan is a first discovery with your name on it.` : `${s.scanned} of ${s.bodyCount} scanned. Someone found this system first, but unscanned bodies can still be yours.`)
+    untouched ? `Arrival star untagged at scan. Check each body for first discovery candidates.` : `${s.scanned} of ${s.bodyCount} scanned. Check the remaining bodies for discovery candidates.`)
   const toMap = s.bodies.filter(b => b.worthMapping && !b.mapped).sort((a, b) => b.mapValue - a.mapValue)
   if (toMap.length) {
     const b = toMap[0]
-    return step('map', `Map ${short(s.system, b.name)}`, `${b.kind}${b.terraformable ? ', terraformable' : ''}, ${credits(b.arrivalLs)} ls from arrival. Worth about ${credits(b.mapValue)} credits mapped.${toMap.length > 1 ? ` ${plural(toMap.length - 1, 'more body', 'more bodies')} worth mapping after it.` : ''}`,
+    return step('map', `Map ${short(s.system, b.name)}`, `${b.kind}${b.terraformable ? ', terraformable' : ''}, ${credits(b.arrivalLs)} ls from arrival. Estimated ${credits(b.mapValue)} credits mapped, including the scan. Up to ${credits(b.mapValue-b.value)} extra.${toMap.length > 1 ? ` ${plural(toMap.length - 1, 'more body', 'more bodies')} worth mapping after it.` : ''}`,
       {items: toMap.slice(0, 4).map(b => ({name: short(s.system, b.name), detail: `${credits(b.mapValue)} credits mapped`}))})
   }
   const here = census && census.system === s.system ? census : null
   if (here && here.run.length) {
     const rank = here.run.slice().sort((a, b) => (b.reach === 'certain') - (a.reach === 'certain') || b.odds - a.odds), best = rank[0]
     const thin = best.odds < 15 ? ' Odds are thin in this region. Best odds shows where they are higher.' : ''
-    return step('jump', `Plot to ${best.names[0]}`, `${best.odds}% chance nobody has been there. ${best.reach === 'certain' ? 'One jump away.' : 'May need more than one jump.'}${best.names[1] ? ` If the galaxy map cannot find it, try ${best.names[1]}.` : ''}${thin}`,
+    return step('jump', `Plot to ${best.names[0]}`, `${best.odds}% model estimate for an untagged arrival star. ${best.reach === 'certain' ? 'One jump away.' : 'May need more than one jump.'}${best.names[1] ? ` If the galaxy map cannot find it, try ${best.names[1]}.` : ''}${thin}`,
       {copy: best.names[0], items: rank.slice(1, 4).map(r => ({name: r.names[0], detail: `${r.odds}%${r.reach === 'certain' ? ', one jump' : ''}`, copy: r.names[0]}))})
   }
-  if (here) return step('frontier', 'Nothing unseen within 100 light years', 'Every system near you is on record. Open Best odds and fly toward emptier space.')
-  if (s.next) return step('route', `Jump to ${s.next.name}`, `Your plotted route continues${s.next.jumpsLeft ? `, ${plural(s.next.jumpsLeft, 'jump')} left` : ''}. ${pending ? 'Still looking for unseen systems around you.' : 'No list of unseen systems for this position yet.'}`, {copy: s.next.name})
-  return step('survey', 'This system is done', pending ? 'Looking for unseen systems around you. This takes a few seconds.' : 'No list of unseen systems for this position yet.')
+  if (here) return step('frontier', 'No leads in searched reports', 'Coverage may be incomplete. Open Best odds and fly toward emptier space.')
+  if (s.next) return step('route', `Jump to ${s.next.name}`, `Your plotted route continues${s.next.jumpsLeft ? `, ${plural(s.next.jumpsLeft, 'jump')} left` : ''}. ${pending ? 'Still looking for unseen systems around you.' : 'Select Discovery to look for unseen systems.'}`, {copy: s.next.name})
+  return step('survey', 'System survey complete', pending ? 'Looking for unseen systems around you. This takes a few seconds.' : 'Select Discovery to search for new leads.')
 }
 
 // One census per system, started in the background the moment the journal shows a new system. A poll never waits for it.

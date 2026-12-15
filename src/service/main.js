@@ -262,11 +262,11 @@ if (DEVELOPMENT) {
   // The finder's predictions are kept so the copilot can score them on arrival, and the results tune the finder's odds.
   const copilotParts = (() => {
     const {createCopilot, createPredictionStore, createCopilotHandler} = require('./copilot'), {createCensus, createCensusHandler, estimateReportRate} = require('./unseen-census')
-    const store = createPredictionStore(path.join(os.homedir(), 'Library', 'Application Support', 'Elite Cockpit', 'discovery-predictions.json'))
+    const store = createPredictionStore(path.join(os.homedir(), 'Library', 'Application Support', 'Elite Cockpit', 'expedition-forecasts.json'))
     const read = createCopilot(LOG_DIR, {predicted: store.get})
     const {createFrontier, createFrontierHandler} = require('./frontier')
-    const census = createCensus({onPredictions: store.add, reportRate: () => estimateReportRate(read().record.results), visited: () => read().visited})
-    return {guideHandler: require('./guide').createGuideHandler({read, journeyReader, census}), frontierHandler: createFrontierHandler({journeyReader, frontier: createFrontier({reportRate: () => estimateReportRate(read().record.results)})}), copilotHandler: createCopilotHandler({read}), censusHandler: createCensusHandler({journeyReader, census})}
+    const census = createCensus({owner:()=>read().commanderKey,onPredictions: store.add, reportRate: () => estimateReportRate(read().record.results), visited: () => read().visited})
+    return {guideHandler: require('./expedition').createExpedition({read,dir:LOG_DIR,file:path.join(os.homedir(),'Library','Application Support','Elite Cockpit','expedition-plans.json'),journeyReader,tradeReader:()=>galaxy?.tradeGuide?.(),census}), frontierHandler: createFrontierHandler({journeyReader, frontier: createFrontier({reportRate: () => estimateReportRate(read().record.results)})}), copilotHandler: createCopilotHandler({read}), censusHandler: createCensusHandler({journeyReader, census})}
   })()
   const webServer = connect().use(legacyMapRedirect).use(journeyHandler).use(shipHandler).use(explorerHandler).use(operationsHandler).use(economyHandler).use(controlsHandler).use(edsmHandler).use(neighborhoodHandler).use(edsmBodiesHandler).use(edsmRouteHandler).use(nearestPortHandler).use(tradeScoutHandler).use(tradeCorridorsHandler).use(galaxyHandler).use(exobioHandler).use(firstDiscoveryHandler).use(require('./boxel-survey').createBoxelSurveyHandler({journeyReader})).use(require('./star-search').createStarSearchHandler({journeyReader})).use(copilotParts.censusHandler).use(copilotParts.copilotHandler).use(copilotParts.frontierHandler).use(copilotParts.guideHandler).use(require('./clipboard').createClipboardHandler()).use(discoveryLogHandler).use(flight.handler).use(marketHandler).use(require('./cockpit-state')(LOG_DIR)).use(serveStatic(WEB_DIR, { extensions: ['html'] }))
   httpServer = http.createServer(webServer)

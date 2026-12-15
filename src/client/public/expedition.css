@@ -1,0 +1,233 @@
+:host {
+  display: block;
+  min-width: 0;
+  flex: none;
+  position: relative;
+  z-index: 4;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+button,
+input {
+  font:
+    600 1em/1.2 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  border-radius: 7px;
+  background: #142c36;
+  color: #e5f8fa;
+  border: 1px solid #38616d;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: normal;
+  max-width: 100%;
+}
+#open {
+  font-size: 15px;
+  color: #8ef4d4;
+  display: block;
+  max-width: 170px;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:host([compact]) #open {
+  padding: 4px 6px;
+  font-size: 14px;
+}
+button[aria-pressed='true'] {
+  background: #80f0cd;
+  color: #06242a;
+  border-color: transparent;
+}
+button:hover {
+  border-color: #80f0cd;
+}
+:focus-visible {
+  outline: 3px solid #ffce84;
+  outline-offset: 2px;
+}
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(980px, 96vw);
+  height: min(880px, 95dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 0;
+  border: 1px solid #42707a;
+  border-radius: 16px;
+  background: #07151e;
+  color: #e5f8fa;
+  text-align: left;
+  letter-spacing: 0;
+  text-transform: none;
+  font:
+    16px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  overflow-wrap: anywhere;
+}
+dialog.large {
+  font-size: 19px;
+}
+dialog::backdrop {
+  background: #020910c9;
+}
+.tools,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tools {
+  position: sticky;
+  top: 0;
+  background: #0e222c;
+  padding: 10px 16px;
+  z-index: 1;
+}
+#stamp {
+  margin-left: auto;
+}
+#notice:not(:empty) {
+  padding: 8px 18px;
+  color: #ffd395;
+  background: #30291d;
+  position: sticky;
+  top: 64px;
+  z-index: 1;
+}
+#content {
+  padding: 18px 24px 32px;
+}
+h2,
+h3,
+h4,
+p {
+  margin: 0 0 10px;
+}
+h2 {
+  font-size: 1.85em;
+  letter-spacing: -0.035em;
+}
+h3 {
+  font-size: 1.36em;
+}
+h4 {
+  margin-top: 16px;
+}
+strong {
+  color: #88f2d6;
+  font-size: 1.15em;
+}
+p {
+  color: #c5dbe3;
+}
+small,
+label {
+  color: #abc6cf;
+  font-size: 0.87em;
+  display: block;
+}
+section {
+  padding: 16px;
+  border: 1px solid #244555;
+  border-radius: 8px;
+  background: #0b1e28;
+}
+.advice {
+  margin: 12px 0;
+  border-left: 4px solid #80f0cd;
+}
+.advice button {
+  margin-top: 8px;
+}
+nav {
+  margin: 16px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #30505f;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: start;
+  gap: 16px;
+  margin-top: 14px;
+}
+.list {
+  display: grid;
+  gap: 7px;
+  max-height: 54dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.list button {
+  display: grid;
+  text-align: left;
+  gap: 5px;
+  font-weight: 400;
+}
+.list button[aria-pressed='true'] small {
+  color: #16434b;
+}
+input {
+  display: block;
+  width: 104px;
+  margin: 4px 0;
+  font-size: 16px;
+}
+label {
+  margin-top: 8px;
+}
+label + button {
+  align-self: end;
+  margin-bottom: 4px;
+}
+@media (max-width: 680px) {
+  dialog {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+  }
+  #content {
+    padding: 14px 12px max(40px, env(safe-area-inset-bottom));
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tools {
+    padding: 7px;
+  }
+  .choices {
+    gap: 5px;
+  }
+  button {
+    padding: 9px;
+  }
+  #stamp {
+    font-size: 12px;
+  }
+  #open {
+    font-size: 13px;
+    padding: 6px;
+    max-width: 100px;
+  }
+  .list {
+    max-height: none;
+    order: -1;
+    max-height: 30dvh;
+  }
+}

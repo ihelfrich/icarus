@@ -78,9 +78,14 @@ window.Desk = (() => {
       q('.g-items').replaceChildren(...s.items.map(i => { const li = make('li'); li.append(make('b', '', i.name), make('span', '', i.detail)); if (i.copy) li.append(copyButton(i.copy, 'Copy system')); return li }))
       q('.g-items-head').hidden = !s.items.length
       q('.g-notes').replaceChildren(...s.notes.map(n => make('li', n.kind, n.text)))
-      if (s.kind !== 'wait') speak(s.title + '.')
+      if (s.kind !== 'wait' && live) speak(s.title + '.')
     }
-    async function poll() { try { const r = await fetch(url, {cache: 'no-store'}); if (r.ok) draw(await r.json()) } catch {} }
+    let live=false
+    window.addEventListener('expedition-state',({detail})=>{
+      live=!!detail?.health.live
+      if(!live){key='';box.dataset.level='idle';q('.g-title').textContent='Planning only';q('.g-text').textContent=detail?.health.reason||'Reconnecting to the Mac';q('.g-copy-slot').replaceChildren();q('.g-items').replaceChildren();q('.g-notes').replaceChildren();q('.g-items-head').hidden=true}
+    })
+    async function poll(){if(!live)return;try{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error();const g=await r.json();if(live)draw(g)}catch{draw({step:{kind:'wait',title:'Trade guide paused',text:'Price book unavailable',items:[],notes:[]}})}}
     poll(); setInterval(() => { if (!document.hidden) poll() }, 3000)
   }
   return {copyButton, cap, views, show: (...a) => show(...a), selfRefresh, guide}

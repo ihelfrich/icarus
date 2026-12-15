@@ -188,7 +188,7 @@ function createGalaxyService({dir = resolveCacheDir(), journeyReader, walletRead
     try { store.close() } catch {}
   }
 
-  return {handler, stop, store, live}
+  return {handler, stop, store, live, tradeGuide}
 }
 
 module.exports = {createGalaxyService}

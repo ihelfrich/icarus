@@ -165,3 +165,8 @@ button{font:inherit;color:var(--amber);background:#2b1404;border:1px solid var(-
 #g-copy{flex:none;min-height:38px;padding:4px 12px;font-size:12px;background:var(--amber);color:var(--ink);border-color:var(--amber)}
 @media (max-height:520px) and (orientation:landscape){#g-eyebrow{display:none}.guide{padding:3px 8px}#g-copy{min-height:30px}}
 @media (min-width:900px) and (min-height:521px){.guide{padding:10px 14px;gap:16px}#g-eyebrow{font-size:11px}#g-title{font-size:22px}#g-copy{min-height:50px;font-size:15px;padding:6px 22px}}
+#guide #g-eyebrow{display:none}
+#g-reason{font-size:14px;line-height:1.2;color:#fae0bc;white-space:normal;overflow:auto;max-height:2.45em;touch-action:pan-y}
+#guide{gap:7px}
+#guide .g-say{grid-template-columns:minmax(0,1fr)}
+@media(max-height:520px){#g-reason{font-size:12px;max-height:1.25em}#guide{padding-block:0}}

@@ -608,6 +608,12 @@ window.addEventListener('pageshow',event=>{if(event.persisted)poll();});
 if(window.AtlasGalaxy){try{galaxy=window.AtlasGalaxy({el,set,put,format,reportAge,screen,drawSoon,remotePath,copySystemName,bands:bandWeights,view:()=>view,plane:()=>plane,size:()=>[w,h],data:()=>data,holdView:()=>{fitPending=false;},touch:endpoint.startsWith('/api/')});}catch(e){console.error('Galaxy layer unavailable',e);}}
 // In the local band a jump refits the view around the new position; zoomed out, the view pans to the ship.
 if(window.AtlasFlight){try{flight=window.AtlasFlight({el,set,format,reportAge,remotePath,data:()=>data,follow:p=>{if(bandWeights().local>.6){fitPending=true;drawSoon();}else galaxy?.follow(p);}});}catch(e){console.error('Flight layer unavailable',e);}}
+window.addEventListener('expedition-focus',({detail:t})=>{
+ if(!t?.position)return
+ setScout(t.system,t.position,'Journal')
+ choose(model.find(row=>row.key===t.system.toLocaleLowerCase()),true)
+ put('readout-action-status',t.name+' · '+(t.genera.join(', ')||t.kind)+' · journal position')
+})
 const inboundScout=new URLSearchParams(location.search).get('scout');
 if(inboundScout&&inboundScout.trim().length<=100&&!/[\x00-\x1f]/.test(inboundScout)){
  el('scout-name').value=inboundScout.trim();document.querySelector('.scout').open=true;

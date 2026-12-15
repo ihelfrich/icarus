@@ -42,6 +42,7 @@ const routes = new Map([
   ['/api/star-search', '/cockpit/star-search'],
   ['/api/unseen-census', '/cockpit/unseen-census'],
   ['/api/copilot', '/cockpit/copilot'],
+  ['/api/expedition','/cockpit/expedition'],
   ['/api/guide', '/cockpit/guide'],
   ['/api/trade-guide', '/cockpit/trade-guide'],
   ['/api/frontier', '/cockpit/frontier'],
@@ -58,6 +59,8 @@ const files = new Map([
   ['/hauler.html', ['hauler.html', 'text/html; charset=utf-8']],
   ['/hauler.css', ['hauler.css', 'text/css; charset=utf-8']],
   ['/desk.css', ['desk.css', 'text/css; charset=utf-8']],
+  ['/expedition.js',['expedition.js','application/javascript; charset=utf-8']],
+  ['/expedition.css',['expedition.css','text/css; charset=utf-8']],
   ['/desk.js', ['desk.js', 'application/javascript; charset=utf-8']],
   ['/hauler.js', ['hauler.js', 'application/javascript; charset=utf-8']],
   ['/colony.html', ['colony.html', 'text/html; charset=utf-8']],
@@ -145,7 +148,7 @@ async function serve(req, res, token) {
   const pathname = new URL(req.url, `http://${host}:${port}`).pathname
   // Fly-by-wire: a paired device may press deck keys and disarm. Arming is only possible on the Mac itself.
   // A paired device may also put a system name on this Mac's clipboard; the service checks that it is a plain name.
-  const flightPost = req.method === 'POST' && (pathname === '/api/flight/press' || pathname === '/api/flight/disarm' || pathname === '/api/clipboard')
+  const flightPost = req.method === 'POST' && (pathname === '/api/flight/press' || pathname === '/api/flight/disarm' || pathname === '/api/clipboard' || pathname === '/api/expedition')
   if (req.method !== 'GET' && !flightPost) return deny(res, 405)
   if (req.url.length > (pathname === '/api/edsm-route' ? 1800 : pathname === '/api/trade-scout' || pathname === '/api/trade-corridors' || pathname in galaxyParams || pathname === '/atlas.html' || pathname === '/api/edsm' || pathname === '/api/neighborhood' ? 500 : 200)) return deny(res, 405)
   if (!privateAddress(req.socket.remoteAddress)) return deny(res, 403)
