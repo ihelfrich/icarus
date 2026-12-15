@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Now · Elite Cockpit</title>
+<link rel="stylesheet" href="/now.css">
+<script src="/now.js" defer></script>
+<script src="/expedition.js" defer></script></head>
+<body data-level="clear">
+<header>
+  <div class="where"><h1 id="system">Waiting for Elite</h1><p id="fresh">Reading the journal</p></div>
+  <button id="voice" class="voice" type="button" aria-pressed="false">Voice off</button>
+</header>
+<main>
+  <section id="alerts" class="alerts" aria-live="assertive" aria-label="Safety"></section>
+  <p id="clear" class="clear" hidden>Fuel, hull, heat and rebuy are all fine.</p>
+  <section id="step" class="step" aria-live="polite" aria-label="Next step">
+    <h2 id="title">Waiting for Elite</h2>
+    <p id="text">Start the game and this page follows along.</p>
+    <div class="actions"><button id="copy" class="copy" type="button" hidden>Copy name</button></div>
+  </section>
+  <ul id="notes" class="notes" aria-label="Also worth knowing"></ul>
+</main>
+</body>
+</html>

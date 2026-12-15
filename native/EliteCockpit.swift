@@ -63,11 +63,11 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
     private var serviceReady = false
     private var serviceRestarting = false
     private var shuttingDown = false
-    let panelNames = ["COMMAND", "JOURNEY", "EXPLORER", "OPERATIONS", "NAVIGATION", "SHIP SYSTEMS", "TRADE DESK", "CONTROLS", "HAULER", "COLONY", "EXOBIOLOGY", "FIRST DISCOVERY"]
-    let planningStart = 8
+    let panelNames = ["NOW", "COMMAND", "JOURNEY", "EXPLORER", "OPERATIONS", "NAVIGATION", "SHIP SYSTEMS", "TRADE DESK", "CONTROLS", "HAULER", "COLONY", "EXOBIOLOGY", "FIRST DISCOVERY"]
+    let planningStart = 9
     let displayPreference = "EliteCockpit.preferredDisplay"
     let home = FileManager.default.homeDirectoryForCurrentUser
-    let urls = ["http://127.0.0.1:3300/cockpit.html", "http://127.0.0.1:3300/journey.html", "http://127.0.0.1:3300/explorer.html", "http://127.0.0.1:3300/operations.html", "http://127.0.0.1:3300/atlas.html", "http://127.0.0.1:3300/ship-systems.html", "http://127.0.0.1:3300/market.html", "http://127.0.0.1:3300/controls.html", "http://127.0.0.1:3300/hauler.html", "http://127.0.0.1:3300/colony.html", "http://127.0.0.1:3300/exobio.html", "http://127.0.0.1:3300/discovery.html"]
+    let urls = ["http://127.0.0.1:3300/now.html", "http://127.0.0.1:3300/cockpit.html", "http://127.0.0.1:3300/journey.html", "http://127.0.0.1:3300/explorer.html", "http://127.0.0.1:3300/operations.html", "http://127.0.0.1:3300/atlas.html", "http://127.0.0.1:3300/ship-systems.html", "http://127.0.0.1:3300/market.html", "http://127.0.0.1:3300/controls.html", "http://127.0.0.1:3300/hauler.html", "http://127.0.0.1:3300/colony.html", "http://127.0.0.1:3300/exobio.html", "http://127.0.0.1:3300/discovery.html"]
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu(); let appMenu = NSMenu(); let item = NSMenuItem(); item.submenu = appMenu; menu.addItem(item)
         let reloadItem = appMenu.addItem(withTitle: "Reload Current Panel", action: #selector(reloadPage), keyEquivalent: "r")
@@ -166,7 +166,7 @@ final class Cockpit: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWi
         touchButton.layer?.backgroundColor = NSColor(red: 0.08, green: 0.25, blue: 0.27, alpha: 1).cgColor
         touchButton.translatesAutoresizingMaskIntoConstraints = false
         rail.addSubview(touchButton)
-        NSLayoutConstraint.activate([touchLabel.topAnchor.constraint(equalTo: rail.topAnchor, constant: 734),touchLabel.leadingAnchor.constraint(equalTo: rail.leadingAnchor, constant: 20),touchButton.topAnchor.constraint(equalTo: rail.topAnchor, constant: 754),touchButton.leadingAnchor.constraint(equalTo: rail.leadingAnchor, constant: 10),touchButton.trailingAnchor.constraint(equalTo: rail.trailingAnchor, constant: -10),touchButton.heightAnchor.constraint(equalToConstant: 45)])
+        NSLayoutConstraint.activate([touchLabel.topAnchor.constraint(equalTo: rail.topAnchor, constant: CGFloat(132 + panelNames.count * 47 + 38)),touchLabel.leadingAnchor.constraint(equalTo: rail.leadingAnchor, constant: 20),touchButton.topAnchor.constraint(equalTo: rail.topAnchor, constant: CGFloat(132 + panelNames.count * 47 + 58)),touchButton.leadingAnchor.constraint(equalTo: rail.leadingAnchor, constant: 10),touchButton.trailingAnchor.constraint(equalTo: rail.trailingAnchor, constant: -10),touchButton.heightAnchor.constraint(equalToConstant: 45)])
         let footer = NSTextField(labelWithString: "LOCAL JOURNAL  /  LIVE DATA")
         footer.font = NSFont.monospacedSystemFont(ofSize: 9, weight: .regular)
         footer.textColor = NSColor(red: 0.52, green: 0.68, blue: 0.75, alpha: 1)

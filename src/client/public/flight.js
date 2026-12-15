@@ -248,23 +248,33 @@
 
   // The discovery guide: the one best next step from the journal and the unseen census. It only advises.
   let guideKey='',lastSpeech=''
-  window.addEventListener('expedition-state',({detail:g})=>{
+  // The safety watch outranks the plan: a warning or danger takes the strip until it clears.
+  let lastPlan=null,danger=null,saidDanger=new Map()
+  async function watch(){
+    if(document.hidden)return
+    let top=null
+    try{const r=await fetch(`${base}/safety`,{cache:'no-store',signal:AbortSignal.timeout(4000)});if(r.ok){const w=await r.json();const loud=(w.alerts||[]).filter(a=>a.level!=='note');top=loud[0]||null;const now=new Map(loud.map(a=>[a.key,a.level]));for(const a of loud)if(!saidDanger.has(a.key)||(a.level==='critical'&&saidDanger.get(a.key)!=='critical'))speak(a.say||a.title);saidDanger=now}}catch{}
+    if(JSON.stringify(top)!==JSON.stringify(danger)){danger=top;guideKey='';drawPlan(lastPlan)}
+  }
+  setInterval(watch,2000);watch()
+  window.addEventListener('expedition-state',({detail})=>{lastPlan=detail;drawPlan(detail)})
+  function drawPlan(g){
     guidanceLive=!!g?.health.live
-    const s=g?.step||{kind:'wait',level:'idle',title:'Guidance paused',text:'Reconnect to the Mac.'}
+    const s=danger?{kind:'danger',level:'warn',title:danger.title,text:danger.text}:g?.step||{kind:'wait',level:'idle',title:'Guidance paused',text:'Reconnect to the Mac.'}
     const key=JSON.stringify([g?.system,s,g?.health.reason,g?.plan.revision])
     if(key===guideKey)return
     guideKey=key
     el('guide').dataset.level=s.level
     el('g-reason').textContent=s.text
     el('tabs').querySelector('[data-tab=dock]').dataset.hint=String(['request','land','denied'].includes(s.kind))
-    el('g-eyebrow').textContent=g?.plan.objective||'Offline'
+    el('g-eyebrow').textContent=danger?(danger.level==='critical'?'Danger':'Warning'):g?.plan.objective||'Offline'
     el('g-title').textContent=s.title
     const b=el('g-copy'); b.hidden=!s.copy;b.dataset.name=s.copy||'';b.textContent=local?'Copy name':'Copy to Mac'
     const phrase=s.title+(s.kind==='denied'?' · '+s.text:'')
-    if(guidanceLive && !['wait','survey'].includes(s.kind)&&phrase!==lastSpeech)speak(phrase)
+    if(guidanceLive && !['wait','survey','danger'].includes(s.kind)&&phrase!==lastSpeech)speak(phrase)
     lastSpeech=guidanceLive?phrase:''
-    if(!guidanceLive&&voice&&'speechSynthesis' in window)speechSynthesis.cancel()
-  })
+    if(!guidanceLive&&!danger&&voice&&'speechSynthesis' in window)speechSynthesis.cancel()
+  }
   el('g-copy').addEventListener('click', async () => {
     const b = el('g-copy'), text = b.dataset.name; if (!text) return
     let ok = false
